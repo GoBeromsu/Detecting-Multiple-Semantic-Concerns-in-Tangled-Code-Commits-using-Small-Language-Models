@@ -47,6 +47,7 @@ DEFAULT_INPUT = ROOT / "datasets" / "data" / "CCS Dataset.csv"
 DEFAULT_OUTPUT = ROOT / "results" / "analysis" / "token_budget_by_language"
 LINGUIST_DIR = Path(__file__).resolve().parent / "linguist"
 FULL_FILE_CACHE = LINGUIST_DIR / "full_file_detections.csv"
+HEURISTICS_CONSIDER_BYTES = 50 * 1024  # Linguist::Heuristics only reads the first 50 KiB
 
 ENCODING_NAME = "cl100k_base"
 WINDOW = 1024
@@ -57,8 +58,14 @@ NO_PROGRAMMING = "No programming-language file"
 
 # --------------------------------------------------------------------------- Linguist
 def _ruby_to_python_regex(pattern: str) -> str:
-    # Linguist patterns are Ruby regexes; \z (absolute end) is spelled \Z in Python.
-    return pattern.replace(r"\z", r"\Z")
+    """Translate the few Ruby-only constructs used in heuristics.yml into Python `re` syntax."""
+    pattern = pattern.replace(r"\z", r"\Z")  # Ruby \z (absolute end) is Python \Z
+    pattern = pattern.replace(r"[\s&&[^\r\n]]", r"[^\S\r\n]")  # Ruby class intersection
+    pattern = pattern.replace("(?-m)", "")  # Ruby (?-m) = dot excludes newline, Python's default
+    k = pattern.find("(?i)")
+    if k > 0:  # Ruby allows a mid-pattern flag that applies to the rest; Python needs a scoped group
+        pattern = pattern[:k] + "(?i:" + pattern[k + 4:] + ")"
+    return pattern
 
 
 class Linguist:
@@ -86,44 +93,53 @@ class Linguist:
                 return hit
         return []
 
-    def _regex(self, rule: dict, key: str) -> Optional[re.Pattern]:
+    def _regexes(self, rule: dict, key: str) -> Optional[List[re.Pattern]]:
         raw = rule.get(key)
         if raw is None:
             return None
-        if isinstance(raw, list):
-            raw = "|".join(f"(?:{p})" for p in raw)
-        return re.compile(_ruby_to_python_regex(raw), re.MULTILINE)  # Ruby ^/$ are line anchors
+        items = raw if isinstance(raw, list) else [raw]  # a list is a union: any item may match
+        return [re.compile(_ruby_to_python_regex(p), re.MULTILINE) for p in items]  # Ruby ^/$ are line anchors
 
     def _rule_matches(self, rule: dict, data: str) -> bool:
         if "and" in rule:
             return all(self._rule_matches(sub, data) for sub in rule["and"])
         if "named_pattern" in rule:
             rule = {"pattern": self.named_patterns[rule["named_pattern"]]}
-        pos, neg = self._regex(rule, "pattern"), self._regex(rule, "negative_pattern")
+        pos, neg = self._regexes(rule, "pattern"), self._regexes(rule, "negative_pattern")
         if pos is not None:
-            return bool(pos.search(data))
+            return any(p.search(data) for p in pos)
         if neg is not None:
-            return not neg.search(data)
+            return not any(p.search(data) for p in neg)
         return True  # a rule without a pattern always matches
 
-    def _heuristics(self, basename: str, candidates: Sequence[str], data: str) -> List[str]:
+    def _heuristics(self, basename: str, data: str) -> List[str]:
         low = basename.lower()
+        data = data.encode("utf-8")[:HEURISTICS_CONSIDER_BYTES].decode("utf-8", errors="ignore")
         for block in self.disambiguations:
             if any(low.endswith(ext) for ext in block["extensions"]):
                 for rule in block["rules"]:
                     if self._rule_matches(rule, data):
                         lang = rule["language"]
-                        found = [lang] if isinstance(lang, str) else list(lang)
-                        return [x for x in found if x in candidates] or found
+                        return [lang] if isinstance(lang, str) else list(lang)
                 return []
         return []
+
+    def all_patterns_compile(self) -> int:
+        """Compile every heuristics pattern once; returns how many were compiled (raises on failure)."""
+        n = 0
+        for rule in [r for b in self.disambiguations for r in b["rules"]] + [
+                {"pattern": p} for p in self.named_patterns.values()]:
+            for sub in rule.get("and", [rule]):
+                for key in ("pattern", "negative_pattern"):
+                    n += len(self._regexes(sub, key) or [])
+        return n
 
     def detect(self, path: str, data: str) -> Tuple[Optional[str], List[str]]:
         """Return (language, remaining_candidates). language is None when Linguist stays ambiguous/unknown."""
         base = posixpath.basename(path)
         candidates = list(self.by_filename.get(base, [])) or self._extension_candidates(base)
         if len(candidates) > 1:
-            narrowed = self._heuristics(base, candidates, data)
+            narrowed = self._heuristics(base, data)
             if narrowed:
                 candidates = narrowed
         return (candidates[0] if len(candidates) == 1 else None), candidates

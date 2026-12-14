@@ -108,7 +108,7 @@ Every count comes from a published tool, not a hand-written rule:
 | Quantity | Tool | Definition |
 |---|---|---|
 | Tokens | [`tiktoken`](https://github.com/openai/tiktoken) (locked at 0.9.0), `cl100k_base` | `len(encode(git_diff))`, the same encoding as `RQ/main.py` |
-| Diff lines, changed LOC | [`unidiff`](https://github.com/matiasb/python-unidiff) 1.0.1 | `PatchSet.added + PatchSet.removed`. Lines inside the window are the changed lines whose `diff_line_no` falls within the decoded first 1,024 tokens |
+| Diff lines, changed LOC | [`unidiff`](https://github.com/matiasb/python-unidiff) 1.0.1 | Diff lines are counted as `wc -l` on the diff text. Changed LOC is `PatchSet.added + PatchSet.removed`. Inside the window, the diff-line count is the number of lines in the decoded first 1,024 tokens, with a partly included last line counted as a line; the LOC count is the number of changed lines whose unidiff `diff_line_no` is at most that diff-line count |
 | Language | [GitHub Linguist](https://github.com/github-linguist/linguist) v9.8.2 `languages.yml` + `heuristics.yml`, vendored in `datasets/scripts/linguist/` | Linguist's filename → extension → heuristics order. Only languages of Linguist type `programming` count, and a commit's language is the one with the most changed LOC |
 
 ```bash

@@ -23,6 +23,10 @@ def test_data_files_are_not_programming() -> None:
         assert not LINGUIST.is_programming(LINGUIST.detect(path, "")[0])
 
 
+def test_every_vendored_heuristic_pattern_compiles() -> None:
+    assert LINGUIST.all_patterns_compile() > 100
+
+
 def test_wc_l_counts_unterminated_last_line() -> None:
     assert wc_l("") == 0
     assert wc_l("a\nb\n") == 2
