@@ -1,0 +1,6 @@
+budget_tokens,denominator,n_diff_over,pct_diff_over,n_message_diff_over,pct_message_diff_over
+1024,2000,689,34.45,700,35.0
+2048,2000,428,21.4,432,21.6
+4096,2000,247,12.35,251,12.55
+8192,2000,140,7.0,142,7.1
+12288,2000,99,4.95,99,4.95

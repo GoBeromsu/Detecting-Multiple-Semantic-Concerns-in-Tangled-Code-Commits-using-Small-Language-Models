@@ -96,6 +96,31 @@ Built from the Conventional Commits Specification (CCS) dataset by tangling atom
 
 Reproduce with `build_repo_pool.py` → `generate_repo_tangled.py` → `validate_repo_dataset.py`. Never hand-edit `datasets/data/*.csv`.
 
+### Token budgets in lines of code
+
+How much of a commit fits in a token budget? `datasets/scripts/analyze_token_budget_by_language.py` measures this on the source corpus, `datasets/data/CCS Dataset.csv` (2,000 atomic commits, 132 repositories), and writes two tables:
+
+- **Table A**: for each programming language with at least 30 commits, how many diff lines and how many changed lines (added + removed) fall inside the first 1,024 tokens of the diff. It is measured on the 689 commits whose diff is longer than 1,024 tokens, as a median with p25–p75. Across all commits the answer is 98 diff lines (84–112), or 43 changed lines (26–66); per language the medians range from 93 to 107 diff lines.
+- **Table B**: the share of the 2,000 commits whose diff, or message plus diff, exceeds each RQ3 budget (1,024–12,288 tokens).
+
+Every count comes from a published tool, not a hand-written rule:
+
+| Quantity | Tool | Definition |
+|---|---|---|
+| Tokens | [`tiktoken`](https://github.com/openai/tiktoken) (locked at 0.9.0), `cl100k_base` | `len(encode(git_diff))`, the same encoding as `RQ/main.py` |
+| Diff lines, changed LOC | [`unidiff`](https://github.com/matiasb/python-unidiff) 1.0.1 | `PatchSet.added + PatchSet.removed`. Lines inside the window are the changed lines whose `diff_line_no` falls within the decoded first 1,024 tokens |
+| Language | [GitHub Linguist](https://github.com/github-linguist/linguist) v9.8.2 `languages.yml` + `heuristics.yml`, vendored in `datasets/scripts/linguist/` | Linguist's filename → extension → heuristics order. Only languages of Linguist type `programming` count, and a commit's language is the one with the most changed LOC |
+
+```bash
+uv run python datasets/scripts/analyze_token_budget_by_language.py   # offline, ~20 s
+```
+
+The outputs are written to `results/analysis/token_budget_by_language/`: `lines_per_1024_tokens_by_language.{csv,md}` (Table A), `budget_exceedance.{csv,md}` (Table B) and `commits.csv` (per-commit values). See `datasets/scripts/linguist/README.md` for the pinned Linguist commit and for how files are handled when the diff alone does not identify their language.
+
+**Source data.** `CCS Dataset.csv` is the CCS-labelled commit corpus released by Zeng et al. on Hugging Face as [`0x404/ccs_dataset`](https://huggingface.co/datasets/0x404/ccs_dataset). If you use it, cite the original paper:
+
+> Qunhong Zeng, Yuxia Zhang, Zhiqing Qiu, Hui Liu. A First Look at Conventional Commits Classification. *2025 IEEE/ACM 47th International Conference on Software Engineering (ICSE)*, 2025.
+
 ## Research questions
 
 | RQ | Question | Signal |
