@@ -1,0 +1,29 @@
+[gptb]
+start 1 2026-12-16T05:33:18
+verified prefix 12288_zs.csv 340
+complete 1 2026-12-16T06:03:07
+start 2 2026-12-16T06:03:07
+complete 2 2026-12-16T06:39:06
+start 3 2026-12-16T06:39:06
+complete 3 2026-12-16T07:14:10
+[firstc]
+UNSLOTH_COMPILE_DISABLE=1 lora-r1
+finished ('lora-r1', 1, 6)
+[restb]
+UNSLOTH_COMPILE_DISABLE=1 base-r1
+UNSLOTH_COMPILE_DISABLE=1 lora-r2
+UNSLOTH_COMPILE_DISABLE=1 base-r2
+UNSLOTH_COMPILE_DISABLE=1 lora-r3
+UNSLOTH_COMPILE_DISABLE=1 base-r3
+finished ('lora-r2', 1, 6)
+finished ('base-r1', 0, 6)
+finished ('base-r3', 0, 6)
+finished ('base-r2', 0, 6)
+finished ('lora-r3', 1, 6)
+[gatherb]
+saved lora-r1 10 files
+saved lora-r2 10 files
+saved base-r1 10 files
+saved base-r3 10 files
+saved base-r2 10 files
+saved lora-r3 10 files
