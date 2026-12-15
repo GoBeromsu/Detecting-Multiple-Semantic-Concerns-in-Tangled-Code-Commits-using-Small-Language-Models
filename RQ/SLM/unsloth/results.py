@@ -281,16 +281,17 @@ def completed_source_rows(
     return tuple(completed)
 
 
-def expected_result_paths(run_directory: Path) -> tuple[Path, ...]:
-    """Return all ten required result paths in deterministic sweep order."""
+def expected_result_paths(run_directory: Path, *, paper: bool = False) -> tuple[Path, ...]:
+    """Return the required result paths in deterministic sweep order."""
     return tuple(
         result_path_in_run(run_directory, context_len, with_message)
         for with_message in MESSAGE_CONDITIONS
         for context_len in CONTEXT_SWEEP
+        if not paper or with_message or context_len == 12288
     )
 
 
-def _expected_shas(run_directory: Path) -> tuple[tuple[str, ...], ...]:
+def _expected_shas(run_directory: Path, *, paper: bool = False) -> tuple[tuple[str, ...], ...]:
     """Recover the source SHA order a run was started against."""
     path = run_directory / IDENTITY_FILE_NAME
     if not path.is_file():
@@ -301,6 +302,8 @@ def _expected_shas(run_directory: Path) -> tuple[tuple[str, ...], ...]:
         raise FinalizationError("run identity is not valid JSON", path) from error
     if not isinstance(identity, dict):
         raise FinalizationError("run identity is not an object", path)
+    if identity.get("paper", False) is not paper:
+        raise FinalizationError("--paper must match the run identity", path)
     rows = identity.get("ordered_test_shas")
     if not isinstance(rows, list):
         raise FinalizationError("run identity has no ordered_test_shas", path)
@@ -345,8 +348,8 @@ def _successful_row_count(path: Path, expected_shas: Sequence[Sequence[str]]) ->
     return len(rows)
 
 
-def finalize_run(run_directory: Path) -> CanonicalRun:
-    """Certify a run from the data itself: ten complete, semantically valid result files.
+def finalize_run(run_directory: Path, *, paper: bool = False) -> CanonicalRun:
+    """Certify a run from the data itself: all required complete, semantically valid result files.
 
     The failure sidecar is append-only provenance, not a gate. Gating on an empty sidecar
     would permanently disqualify a run in which a transient failure was later re-generated
@@ -359,7 +362,7 @@ def finalize_run(run_directory: Path) -> CanonicalRun:
     failure_path = run_directory / FAILURES_SIDECAR_NAME
     if not failure_path.is_file():
         raise FinalizationError("failure history sidecar is missing", failure_path)
-    expected_shas = _expected_shas(run_directory)
-    result_files = expected_result_paths(run_directory)
+    expected_shas = _expected_shas(run_directory, paper=paper)
+    result_files = expected_result_paths(run_directory, paper=paper)
     successful_rows = sum(_successful_row_count(path, expected_shas) for path in result_files)
     return CanonicalRun(run_directory, result_files, successful_rows)

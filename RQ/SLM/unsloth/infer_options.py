@@ -41,11 +41,13 @@ class EvaluationOptions:
     resume: bool
     output_root: Path
     run_directory: Path | None
+    paper: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class VerifyOptions:
     run_directory: Path
+    paper: bool = False
 
 
 @runtime_checkable
@@ -55,6 +57,7 @@ class ParsedArguments(Protocol):
     base: bool
     data_source: DatasetSource
     resume: bool
+    paper: bool
     verify_only: bool
     output: Path
     run_directory: Path | None
@@ -70,6 +73,7 @@ def _parser() -> argparse.ArgumentParser:
         help="evaluate the unadapted base model; mutually exclusive with --adapter",
     )
     _ = parser.add_argument("--data-source", "--data", choices=("local", "hub"), default="local")
+    _ = parser.add_argument("--paper", action="store_true", help="Run all message-on budgets and only 12288 without a message")
     _ = parser.add_argument("--resume", action="store_true")
     _ = parser.add_argument("--run-directory", type=Path)
     _ = parser.add_argument("--verify-only", action="store_true")
@@ -89,7 +93,7 @@ def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions |
     if not isinstance(parsed, ParsedArguments):
         raise InferenceRunError("argparse did not return the configured option shape")
     if parsed.verify_only:
-        return VerifyOptions(run_directory=parsed.output)
+        return VerifyOptions(run_directory=parsed.output, paper=parsed.paper)
     # Require an explicit mode: a mistyped --adapter path must never degrade into a base run.
     if (parsed.adapter is not None) == parsed.base:
         raise InferenceRunError("exactly one of --adapter or --base is required unless --verify-only is used")
@@ -106,6 +110,7 @@ def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions |
         temperature=0.3,
         max_new_tokens=MAX_NEW_TOKENS,
         limit=None,
+        paper=parsed.paper,
         resume=parsed.resume,
         output_root=parsed.output,
         run_directory=parsed.run_directory,
