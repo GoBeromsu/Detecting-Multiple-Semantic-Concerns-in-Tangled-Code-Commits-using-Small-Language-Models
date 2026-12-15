@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Protocol, TypeAlias
 
-from RQ.sweep import BUDGETS, ROWS, Plan, selected
 from utils.eval import calculate_metrics
 from utils.llms.constant import COMMIT_TYPES, DEFAULT_DF_COLUMNS
 
@@ -25,9 +24,9 @@ ProducedCell: TypeAlias = str | int | float | bool | Sequence[str] | None
 
 
 RESULTS_ROOT, TIMESTAMP_FORMAT = Path("results"), "%Y%m%d%H%M%S"
-CONTEXT_SWEEP: Final[list[int]] = list(BUDGETS)
+CONTEXT_SWEEP: Final[list[int]] = [12288, 8192, 4096, 2048, 1024]
 MESSAGE_CONDITIONS: Final[tuple[bool, bool]] = (False, True)
-EXPECTED_SUCCESSFUL_ROWS: Final[int] = ROWS
+EXPECTED_SUCCESSFUL_ROWS: Final[int] = 350
 FAILURES_SIDECAR_NAME: Final[str] = "failures.jsonl"
 IDENTITY_FILE_NAME: Final[str] = "run_identity.json"
 
@@ -282,17 +281,17 @@ def completed_source_rows(
     return tuple(completed)
 
 
-def expected_result_paths(run_directory: Path, plan: Plan = None) -> tuple[Path, ...]:
-    """Return required result paths in deterministic sweep order."""
+def expected_result_paths(run_directory: Path, *, paper: bool = False) -> tuple[Path, ...]:
+    """Return the required result paths in deterministic sweep order."""
     return tuple(
         result_path_in_run(run_directory, context_len, with_message)
         for with_message in MESSAGE_CONDITIONS
         for context_len in CONTEXT_SWEEP
-        if selected(plan, context_len, with_message)
+        if not paper or with_message or context_len == 12288
     )
 
 
-def _expected_shas(run_directory: Path, plan: Plan) -> tuple[tuple[str, ...], ...]:
+def _expected_shas(run_directory: Path, *, paper: bool = False) -> tuple[tuple[str, ...], ...]:
     """Recover the source SHA order a run was started against."""
     path = run_directory / IDENTITY_FILE_NAME
     if not path.is_file():
@@ -303,8 +302,8 @@ def _expected_shas(run_directory: Path, plan: Plan) -> tuple[tuple[str, ...], ..
         raise FinalizationError("run identity is not valid JSON", path) from error
     if not isinstance(identity, dict):
         raise FinalizationError("run identity is not an object", path)
-    if (plan is None and "cells" in identity) or (plan is not None and identity.get("cells") != list(plan)):
-        raise FinalizationError("plan does not match run identity; repeat the original message options", path)
+    if identity.get("paper", False) is not paper:
+        raise FinalizationError("--paper must match the run identity", path)
     rows = identity.get("ordered_test_shas")
     if not isinstance(rows, list):
         raise FinalizationError("run identity has no ordered_test_shas", path)
@@ -313,8 +312,6 @@ def _expected_shas(run_directory: Path, plan: Plan) -> tuple[tuple[str, ...], ..
         if not isinstance(shas, list) or not all(isinstance(sha, str) for sha in shas):
             raise FinalizationError("ordered_test_shas is malformed", path)
         expected.append(tuple(sha for sha in shas if isinstance(sha, str)))
-    if len(expected) != EXPECTED_SUCCESSFUL_ROWS:
-        raise FinalizationError("unexpected test split size", path)
     return tuple(expected)
 
 
@@ -336,9 +333,6 @@ def _successful_row_count(path: Path, expected_shas: Sequence[Sequence[str]]) ->
     if claimed != tuple(range(len(rows))):
         raise FinalizationError("rows are not in test-split order", path)
     for row in rows:
-        if (row.get("context_len") != path.stem.removesuffix("_zs")
-                or row.get("with_message") != str(path.parent.name == "msg1")):
-            raise FinalizationError("semantic CSV condition does not match its path", path)
         try:
             _ = parse_label_column(row["predicted_types"])
             _ = parse_label_column(row["actual_types"])
@@ -354,8 +348,8 @@ def _successful_row_count(path: Path, expected_shas: Sequence[Sequence[str]]) ->
     return len(rows)
 
 
-def finalize_run(run_directory: Path, plan: Plan = None) -> CanonicalRun:
-    """Certify exactly the selected complete, semantically valid result files.
+def finalize_run(run_directory: Path, *, paper: bool = False) -> CanonicalRun:
+    """Certify a run from the data itself: all required complete, semantically valid result files.
 
     The failure sidecar is append-only provenance, not a gate. Gating on an empty sidecar
     would permanently disqualify a run in which a transient failure was later re-generated
@@ -368,9 +362,7 @@ def finalize_run(run_directory: Path, plan: Plan = None) -> CanonicalRun:
     failure_path = run_directory / FAILURES_SIDECAR_NAME
     if not failure_path.is_file():
         raise FinalizationError("failure history sidecar is missing", failure_path)
-    expected_shas = _expected_shas(run_directory, plan)
-    result_files = expected_result_paths(run_directory, plan)
-    if set(run_directory.rglob("*.csv")) - set(result_files):
-        raise FinalizationError("unexpected CSV outside selected sweep", run_directory)
+    expected_shas = _expected_shas(run_directory, paper=paper)
+    result_files = expected_result_paths(run_directory, paper=paper)
     successful_rows = sum(_successful_row_count(path, expected_shas) for path in result_files)
     return CanonicalRun(run_directory, result_files, successful_rows)

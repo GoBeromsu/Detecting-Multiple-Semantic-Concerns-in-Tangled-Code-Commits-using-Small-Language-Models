@@ -560,3 +560,23 @@ def test_help_when_invoked_directly_is_available_without_unsloth() -> None:
     assert result.returncode == 0, result.stderr
     assert "ModuleNotFoundError" not in result.stderr
     assert "--verify-only" in result.stdout
+
+
+def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from dataclasses import replace
+
+    backend = FakeBackend()
+    backend.fail_calls = frozenset((1,))
+    _patch_runtime(monkeypatch, backend)
+    command = parse_command(['--base', '--paper'])
+    assert isinstance(command, EvaluationOptions) and command.paper
+    options = replace(_options(tmp_path, limit=2), contexts=command.contexts, paper=True)
+    outcome = run_evaluation(options)
+    assert len(backend.calls) == 12 and outcome.failure_count == 1
+    assert len(outcome.result_files) == 6
+    assert json.loads((outcome.run_directory / 'failures.jsonl').read_text())['raw_output'] == 'raw'
+    resume = replace(options, resume=True, run_directory=outcome.run_directory)
+    with pytest.raises(InferenceRunError, match='resume inputs'):
+        run_evaluation(replace(resume, paper=False))
+    assert run_evaluation(resume).failure_count == 0
+    assert len(backend.calls) == 13
