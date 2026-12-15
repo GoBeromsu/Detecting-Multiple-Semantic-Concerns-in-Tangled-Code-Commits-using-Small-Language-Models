@@ -4,8 +4,9 @@ and how many CCS commits exceed each token budget used in RQ3.
 
 Input : datasets/data/CCS Dataset.csv  (Zeng et al., ICSE 2025; 2,000 commits; read-only)
 Output: results/analysis/token_budget_by_language/
-          lines_per_1024_tokens_by_language.{csv,md}   (Table A)
-          budget_exceedance.{csv,md}                     (Table B)
+          lines_per_1024_tokens_by_language.csv        (Table A)
+          budget_exceedance.csv                          (Table B)
+          lines_per_budget.csv                           (Table C)
           commits.csv                                    (per-commit values behind both tables)
 
 Every measurement comes from a published library or data file, not from a hand-written rule:
@@ -235,13 +236,15 @@ def measure_commit(row: dict, enc: tiktoken.Encoding, linguist: Linguist,
     # dominant language = most changed LOC, then most tokens, then name (deterministic)
     language = min(changed, key=lambda k: (-loc_by_lang[k], -tok_by_lang[k], k)) if changed else NO_PROGRAMMING
 
-    lines_1024: Optional[int] = None
-    loc_1024: Optional[int] = None
-    if len(tokens) > WINDOW:
-        lines_1024 = wc_l(enc.decode(tokens[:WINDOW]))
-        positions = sorted(ln.diff_line_no for pf in patch for h in pf for ln in h
-                           if (ln.is_added or ln.is_removed) and ln.diff_line_no is not None)
-        loc_1024 = int(np.searchsorted(positions, lines_1024, side="right"))
+    # diff lines / changed LOC inside the first `b` tokens, measured only when the diff fills the window
+    positions = sorted(ln.diff_line_no for pf in patch for h in pf for ln in h
+                       if (ln.is_added or ln.is_removed) and ln.diff_line_no is not None)
+    in_window: Dict[str, Optional[int]] = {}
+    for b in BUDGETS:
+        lines = wc_l(enc.decode(tokens[:b])) if len(tokens) > b else None
+        in_window[f"diff_lines_first_{b}"] = lines
+        in_window[f"changed_loc_first_{b}"] = (
+            None if lines is None else int(np.searchsorted(positions, lines, side="right")))
 
     return {
         "sha": sha,
@@ -251,8 +254,7 @@ def measure_commit(row: dict, enc: tiktoken.Encoding, linguist: Linguist,
         "tokens_message_diff": len(enc.encode(row["commit_message"] + "\n\n" + diff, disallowed_special=())),
         "diff_lines": wc_l(diff),
         "changed_loc": patch.added + patch.removed,
-        "diff_lines_first_1024": lines_1024,
-        "changed_loc_first_1024": loc_1024,
+        **in_window,
         "unresolved_programming_files": ";".join(unresolved),
     }
 
@@ -294,6 +296,18 @@ def table_b(recs: List[dict]) -> List[dict]:
     return out
 
 
+def table_c(recs: List[dict]) -> List[dict]:
+    """Per RQ3 budget: diff lines and changed LOC that fit inside it, measured on commits whose diff fills it."""
+    out = []
+    for b in BUDGETS:
+        n, lm, l25, l75 = quartiles(r[f"diff_lines_first_{b}"] for r in recs if r[f"diff_lines_first_{b}"] is not None)
+        _, cm, c25, c75 = quartiles(r[f"changed_loc_first_{b}"] for r in recs if r[f"changed_loc_first_{b}"] is not None)
+        out.append({"budget_tokens": b, "commits_over_budget": n,
+                    "diff_lines_median": lm, "diff_lines_p25": l25, "diff_lines_p75": l75,
+                    "changed_loc_median": cm, "changed_loc_p25": c25, "changed_loc_p75": c75})
+    return out
+
+
 def write_csv(path: Path, rows: List[dict]) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -322,44 +336,19 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     write_csv(args.output_dir / "commits.csv", recs)
 
-    a = table_a(recs)
-    write_csv(args.output_dir / "lines_per_1024_tokens_by_language.csv", a)
-    md_a = [
-        f"# Table A — diff lines and changed LOC inside the first {WINDOW:,} cl100k tokens",
-        "",
-        f"Source: `{args.input.name}` ({len(recs):,} commits). Language = Linguist v9.8.2 programming language with the "
-        "most changed LOC in the commit. Line counts are measured on commits whose diff exceeds "
-        f"{WINDOW:,} tokens (the window is full); values are median (p25–p75).",
-        "",
-        f"| Language | #commits | #repos | #commits > {WINDOW:,} tokens | diff lines within first {WINDOW:,} tokens "
-        f"| changed LOC within first {WINDOW:,} tokens |",
-        "|---|---:|---:|---:|---:|---:|",
-    ] + [
-        f"| {r['language']} | {r['commits']:,} | {r['repos']} | {r['commits_over_1024_tokens']} | "
-        f"{fmt(r['diff_lines_median'], r['diff_lines_p25'], r['diff_lines_p75'])} | "
-        f"{fmt(r['changed_loc_median'], r['changed_loc_p25'], r['changed_loc_p75'])} |"
-        for r in a
-    ]
-    (args.output_dir / "lines_per_1024_tokens_by_language.md").write_text("\n".join(md_a) + "\n", encoding="utf-8")
-
-    b = table_b(recs)
-    write_csv(args.output_dir / "budget_exceedance.csv", b)
-    md_b = [
-        "# Table B — share of commits exceeding each RQ3 token budget",
-        "",
-        f"Denominator = {len(recs):,} commits. Message + diff = cl100k(commit_message + \"\\n\\n\" + git_diff).",
-        "",
-        "| Budget (tokens) | Commits exceeding (diff only) | Commits exceeding (message + diff) |",
-        "|---:|---:|---:|",
-    ] + [
-        f"| {r['budget_tokens']:,} | {r['n_diff_over']} ({r['pct_diff_over']:.1f}%) | "
-        f"{r['n_message_diff_over']} ({r['pct_message_diff_over']:.1f}%) |"
-        for r in b
-    ]
-    (args.output_dir / "budget_exceedance.md").write_text("\n".join(md_b) + "\n", encoding="utf-8")
+    tables = {
+        "lines_per_1024_tokens_by_language": table_a(recs),  # Table A
+        "budget_exceedance": table_b(recs),                  # Table B
+        "lines_per_budget": table_c(recs),                   # Table C
+    }
+    for name, rows in tables.items():
+        write_csv(args.output_dir / f"{name}.csv", rows)
 
     unresolved = Counter(x.split(":", 1)[1] for r in recs for x in r["unresolved_programming_files"].split(";") if x)
-    print("\n".join(md_a) + "\n\n" + "\n".join(md_b))
+    for name, rows in tables.items():
+        print(f"{name}:")
+        for r in rows:
+            print("  " + json.dumps(r))
     print(f"\nFiles left ambiguous by Linguist (not counted as any language): {sum(unresolved.values())} "
           f"{dict(unresolved.most_common(10))}")
     print(f"Wrote {args.output_dir.relative_to(ROOT) if args.output_dir.is_relative_to(ROOT) else args.output_dir}/")

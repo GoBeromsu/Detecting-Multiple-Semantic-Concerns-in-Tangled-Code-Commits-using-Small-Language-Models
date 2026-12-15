@@ -115,7 +115,7 @@ Every count comes from a published tool, not a hand-written rule:
 uv run python datasets/scripts/analyze_token_budget_by_language.py   # offline, ~20 s
 ```
 
-The outputs are written to `results/analysis/token_budget_by_language/`: `lines_per_1024_tokens_by_language.{csv,md}` (Table A), `budget_exceedance.{csv,md}` (Table B) and `commits.csv` (per-commit values). See `datasets/scripts/linguist/README.md` for the pinned Linguist commit and for how files are handled when the diff alone does not identify their language.
+The outputs are written to `results/analysis/token_budget_by_language/`: `lines_per_1024_tokens_by_language.csv` (Table A), `budget_exceedance.csv` (Table B), `lines_per_budget.csv` (Table C: diff lines and changed LOC inside each RQ3 budget) and `commits.csv` (per-commit values). See `datasets/scripts/linguist/README.md` for the pinned Linguist commit and for how files are handled when the diff alone does not identify their language.
 
 **Source data.** `CCS Dataset.csv` is the CCS-labelled commit corpus released by Zeng et al. on Hugging Face as [`0x404/ccs_dataset`](https://huggingface.co/datasets/0x404/ccs_dataset). If you use it, cite the original paper:
 
