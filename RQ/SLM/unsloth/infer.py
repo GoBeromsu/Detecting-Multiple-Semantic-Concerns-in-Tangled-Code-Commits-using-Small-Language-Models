@@ -98,6 +98,11 @@ def run_identity(options: EvaluationOptions, expected_shas: Sequence[tuple[str, 
         {
             "adapter_sha256": _adapter_fingerprint(options.adapter_path),
             "config_sha256": hashlib.sha256(options.config_path.read_bytes()).hexdigest(),
+            # Resume skips completed rows. Never append a new rendering policy to
+            # predictions produced by a different version of the shared renderer.
+            "commit_renderer_sha256": hashlib.sha256(
+                (Path(__file__).resolve().parents[2] / "main.py").read_bytes()
+            ).hexdigest(),
             "contexts": list(options.contexts),
             "data_source": options.data_source,
             "max_new_tokens": options.max_new_tokens,
@@ -291,7 +296,7 @@ def run_evaluation(
             raise InferenceRunError(f"resume requires a persisted run identity: {identity_path}")
         if identity_path.read_text(encoding="utf-8") != identity:
             raise InferenceRunError(
-                "resume inputs do not match the run on disk (adapter, config, split, or sweep)"
+                "resume inputs do not match the run on disk (adapter, config, renderer, split, or sweep)"
             )
     else:
         # Refuse on evidence of a prior run rather than on the directory merely existing.
