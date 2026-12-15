@@ -30,6 +30,7 @@ dependencies = [
     "trl>=0.20",
     "scipy>=1.15.3",
     "scikit-learn>=1.7.2",
+    "unidiff>=1.0.1",
 ]
 
 [project.optional-dependencies]
