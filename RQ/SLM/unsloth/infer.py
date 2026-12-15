@@ -19,6 +19,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     __package__ = "RQ.SLM.unsloth"
 
+from RQ.sweep import cell, preview, selected
 from RQ.SLM.unsloth.results import (
     CONTEXT_SWEEP,
     FAILURES_SIDECAR_NAME,
@@ -103,6 +104,7 @@ def run_identity(options: EvaluationOptions, expected_shas: Sequence[tuple[str, 
             "commit_renderer_sha256": hashlib.sha256(
                 (Path(__file__).resolve().parents[2] / "main.py").read_bytes()
             ).hexdigest(),
+            **({"cells": options.plan} if options.plan is not None else {}),
             "contexts": list(options.contexts),
             "data_source": options.data_source,
             "max_new_tokens": options.max_new_tokens,
@@ -260,17 +262,14 @@ def run_evaluation(
     options: EvaluationOptions, started_at: datetime | None = None
 ) -> EvaluationOutcome:
     """Evaluate only the canonical test split and persist resumable result prefixes."""
+    if options.dry_run:
+        raise InferenceRunError("dry-run options cannot run inference")
+    if options.plan is not None and not options.resume:
+        # Atomically claim one private root per job, even on simultaneous starts.
+        options.output_root.mkdir(parents=True, exist_ok=False)
     configuration = load_config(options.config_path)
     if options.adapter_path is not None:
         _ = validate_adapter(options.adapter_path, options.config_path)
-    backend: LabelBackend = load_backend(
-        PeftLoadRequest(
-            model_id=configuration.model.id,
-            revision=configuration.model.revision,
-            adapter_path=options.adapter_path,
-            max_seq_length=configuration.training.max_seq_length,
-        )
-    )
     rows = load_split(options.data_source, "test", options.data_dir)
     selected_rows = rows if options.limit is None else rows[: options.limit]
     started = datetime.now(UTC) if started_at is None else started_at
@@ -313,11 +312,21 @@ def run_evaluation(
         run_directory.mkdir(parents=True, exist_ok=True)
         _ = failure_path.write_text("", encoding="utf-8")
         _ = identity_path.write_text(identity, encoding="utf-8")
+    backend: LabelBackend = load_backend(
+        PeftLoadRequest(
+            model_id=configuration.model.id,
+            revision=configuration.model.revision,
+            adapter_path=options.adapter_path,
+            max_seq_length=configuration.training.max_seq_length,
+        )
+    )
     result_files: list[Path] = []
     failure_count = 0
     for with_message in options.message_conditions:
         system_prompt = get_prompt_by_type("Zero-shot", include_message=with_message)
         for context_len in options.contexts:
+            if not selected(options.plan, context_len, with_message):
+                continue
             path = result_path_in_run(run_directory, context_len, with_message)
             result_files.append(path)
             completed = _prepare_csv(path, options.resume, expected_shas)
@@ -371,7 +380,7 @@ def run_evaluation(
     # Certify only a gap-free canonical sweep. With residual failures the results already on
     # disk stay valid, so report them and let `--resume` fill the gaps before `--verify-only`.
     canonical = (
-        finalize_run(run_directory)
+        finalize_run(run_directory, options.plan)
         if _is_canonical(options) and failure_count == 0
         else None
     )
@@ -380,7 +389,7 @@ def run_evaluation(
 
 def verify_run(options: VerifyOptions) -> CanonicalRun:
     """Certify an existing run without importing or allocating the ML stack."""
-    return finalize_run(options.run_directory)
+    return finalize_run(options.run_directory, options.plan)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -388,10 +397,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     command = parse_command(arguments)
     match command:
         case EvaluationOptions():
+            if command.dry_run:
+                preview([cell(m, n) for m in command.message_conditions for n in command.contexts
+                         if selected(command.plan, n, m)])
+                return 0
             outcome = run_evaluation(command)
             if outcome.failure_count:
                 print(
-                    f"{outcome.failure_count} row(s) failed; rerun with --resume --run-directory {outcome.run_directory}",
+                    f"{outcome.failure_count} row(s) failed; rerun with --resume --run-directory {outcome.run_directory} and the original model and selection options",
                     file=sys.stderr,
                 )
                 return 1
