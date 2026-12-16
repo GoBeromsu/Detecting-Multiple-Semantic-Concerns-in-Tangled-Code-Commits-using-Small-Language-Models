@@ -89,10 +89,10 @@ def run_rq(rq_num: int, config: dict, base_dir: Path, project_root: Path) -> boo
         # Build command with optional csv_files arguments
         cmd = [sys.executable, "-m", full_module]
 
-        # If script has csv_files in config, pass them as arguments
+        # Pass config paths as written: the child runs with cwd=project_root, and the RQ4 summaries
+        # record these strings, so absolute paths would leak the host's checkout into the outputs.
         if "csv_files" in script_config:
-            for csv_file in script_config["csv_files"]:
-                cmd.append(str(project_root / csv_file))
+            cmd.extend(script_config["csv_files"])
 
         try:
             result = subprocess.run(
