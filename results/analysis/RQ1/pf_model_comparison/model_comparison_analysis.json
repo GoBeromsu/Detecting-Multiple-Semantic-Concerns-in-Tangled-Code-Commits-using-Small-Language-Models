@@ -1,14 +1,14 @@
 {
   "analysis_metadata": {
     "total_samples": 1044,
-    "analysis_timestamp": "2026-08-26T00:22:45.517647",
+    "analysis_timestamp": "2026-12-16T19:36:32.603219",
     "description": "Conservative analysis of complete misses using pandas vectorized operations"
   },
   "complete_miss_statistics": {
     "total_samples": 1044,
     "LLM": {
-      "complete_misses": 34,
-      "percentage": 3.256704980842912
+      "complete_misses": 39,
+      "percentage": 3.7356321839080464
     },
     "SLM": {
       "complete_misses": 30,
@@ -25,12 +25,12 @@
       "percentage": 94.15708812260536
     },
     "1_models_missed": {
-      "count": 28,
-      "percentage": 2.681992337164751
+      "count": 23,
+      "percentage": 2.203065134099617
     },
     "2_models_missed": {
-      "count": 21,
-      "percentage": 2.0114942528735633
+      "count": 26,
+      "percentage": 2.490421455938697
     },
     "3_models_missed": {
       "count": 12,
@@ -124,10 +124,10 @@
       "percentage": 0.09578544061302681,
       "examples": [
         {
-          "actual_types": "['fix']",
-          "LLM_prediction": "['refactor', 'docs']",
-          "SLM_prediction": "['fix']",
-          "FineTuned_SLM_prediction": "['fix']"
+          "actual_types": "['test']",
+          "LLM_prediction": "['fix']",
+          "SLM_prediction": "['test']",
+          "FineTuned_SLM_prediction": "['test']"
         }
       ]
     },
@@ -142,45 +142,45 @@
     "LLM": [
       {
         "label_combination": [
-          "fix"
+          "refactor"
         ],
-        "miss_count": 10,
-        "percentage_of_model_misses": 29.411764705882355
+        "miss_count": 11,
+        "percentage_of_model_misses": 28.205128205128204
       },
       {
         "label_combination": [
-          "refactor"
+          "fix"
         ],
-        "miss_count": 7,
-        "percentage_of_model_misses": 20.588235294117645
+        "miss_count": 9,
+        "percentage_of_model_misses": 23.076923076923077
+      },
+      {
+        "label_combination": [
+          "build"
+        ],
+        "miss_count": 6,
+        "percentage_of_model_misses": 15.384615384615385
+      },
+      {
+        "label_combination": [
+          "test"
+        ],
+        "miss_count": 4,
+        "percentage_of_model_misses": 10.256410256410255
       },
       {
         "label_combination": [
           "ci"
         ],
-        "miss_count": 5,
-        "percentage_of_model_misses": 14.705882352941178
+        "miss_count": 3,
+        "percentage_of_model_misses": 7.6923076923076925
       },
       {
         "label_combination": [
           "docs"
         ],
         "miss_count": 3,
-        "percentage_of_model_misses": 8.823529411764707
-      },
-      {
-        "label_combination": [
-          "test"
-        ],
-        "miss_count": 3,
-        "percentage_of_model_misses": 8.823529411764707
-      },
-      {
-        "label_combination": [
-          "build"
-        ],
-        "miss_count": 3,
-        "percentage_of_model_misses": 8.823529411764707
+        "percentage_of_model_misses": 7.6923076923076925
       },
       {
         "label_combination": [
@@ -188,7 +188,7 @@
           "fix"
         ],
         "miss_count": 3,
-        "percentage_of_model_misses": 8.823529411764707
+        "percentage_of_model_misses": 7.6923076923076925
       }
     ],
     "SLM": [

@@ -1,43 +1,44 @@
 {
   "analysis_info": {
-    "timestamp": "2026-08-25T15:22:52.594328+00:00",
+    "timestamp": "2026-12-16T10:36:59.587834+00:00",
     "analysis_type": "efficiency_commit_message_correlation",
     "input_files": [
-      "/Users/beomsu/Documents/01_Project/EMSE/Concern-is-All-You-Need/results/Qwen3.6-27B-LoRA/avg_result/msg0/12288_zs.csv",
-      "/Users/beomsu/Documents/01_Project/EMSE/Concern-is-All-You-Need/results/Qwen3.6-27B-LoRA/avg_result/msg1/12288_zs.csv"
+      "results/Qwen3.6-27B-LoRA/avg_result/msg0/12288_zs.csv",
+      "results/Qwen3.6-27B-LoRA/avg_result/msg1/12288_zs.csv"
     ]
   },
   "correlation_analysis": {
-    "pearson_r": 0.0231,
-    "p_value": 0.291907407239776,
+    "pearson_r": -0.0099,
+    "p_value": 0.6494712725834918,
     "significant": false
   },
   "outlier_analysis": {
     "method": "IQR",
-    "count": 3,
+    "count": 4,
     "values": [
-      9.93,
-      9.94,
-      10.03
+      40.8,
+      40.26,
+      48.49,
+      5.25
     ]
   },
   "inference_time": {
-    "mean": 1.7967,
-    "std": 0.8963,
-    "min": 0.5039,
-    "max": 10.0348,
+    "mean": 2.0059,
+    "std": 1.8789,
+    "min": 0.4928,
+    "max": 48.4926,
     "unit": "seconds"
   },
   "sample_size": 2091,
   "group_comparison": {
     "with_message": {
       "count": 1044,
-      "mean": 1.8174
+      "mean": 1.9872
     },
     "without_message": {
       "count": 1047,
-      "mean": 1.7761
+      "mean": 2.0246
     },
-    "mean_difference": 0.0413
+    "mean_difference": -0.0374
   }
 }

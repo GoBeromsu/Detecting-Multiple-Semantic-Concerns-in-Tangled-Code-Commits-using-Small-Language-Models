@@ -28,10 +28,38 @@ The package contains everything needed to reproduce the study end to end:
 
 | Path | Model | Status | Results |
 |------|-------|--------|---------|
-| **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | Active — `RQ/analysis/config.yaml` points here, and every table/figure in the revision comes from it | `results/gpt-seed43/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
+| **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | R2 results selected by `RQ/analysis/config.yaml`; see coverage exception below | `results/gpt-seed43/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
 | **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Frozen — scripts are hash-locked and must stay byte-identical | `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
 
-`results/analysis/` is regenerated from whichever arm `RQ/analysis/config.yaml` selects; `supplementary/` mirrors the tables reported in the current manuscript. Re-point the `models:` block at the 14B result directories to reproduce the arXiv v1 figures.
+`results/analysis/` is regenerated from whichever arm `RQ/analysis/config.yaml` selects; `supplementary/` mirrors the active generated summaries. The 14B arm requires changing both `models:` and the per-script paths in a separate checkout.
+
+## Corrected paper sweep (R2)
+
+The active GPT and 27B directories use `--paper`: five budgets with messages and only 12,288 without. The four extra no-message budgets from the default ten-cell sweep are **not** part of this result set. [August results](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/254a976059b477fb1143897f03357fa4fea95ba1/results) remain in Git history. The 14B arm is unchanged. The [earlier audit snapshot](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/e17e3635b5cf258bfbf04546e420baa0744df3ac/replication/r2) includes a resumed GPT run and is **not** the source of the active GPT summaries.
+
+Use a clean output root for each new experiment. Do not run inference into a checkout containing the published runs. Each command below shows one repeat; the recorded design uses three per model. Inference costs API credits or GPU time and is not needed to analyze the checked-in CSVs.
+
+```bash
+OUT=$(mktemp -d)
+python -m RQ.GPT.infer --paper --dataset-repo Berom0227/tangled-ccs-commits \
+  --dataset-revision 65b09af76f3e9badf4a28bf7a641b1d2930a26b5 --results-dir "$OUT/gpt-seed43"
+export UNSLOTH_COMPILE_DISABLE=1
+python -m RQ.SLM.unsloth.infer --paper --base --output "$OUT"
+python -m RQ.SLM.unsloth.infer --paper --adapter "$ADAPTER_DIR" --output "$OUT"
+```
+
+The package runners generated the CSVs. The interrupted GPT sweep `20261216052443` is excluded in full, including its resumed suffix. The replacement is a fresh sweep, not a selective retry. The other two GPT runs are unchanged. `gpt-seed43` is a historical directory name: 43 is the data split seed. GPT uses `gpt-4.1-2025-04-14`, seed 42 and temperature 0.3. Qwen uses the same per-row seed schedule across repeats (42 + row index). Repeats are not independent samples. GPU inference used RTX PRO 6000 Blackwell Server Edition and the unmerged [adapter](https://huggingface.co/Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter/tree/8e1ff7ec0782fc4ce8f018a85cc20a8be129a4e9). The budget counts rendered commit text with `cl100k_base`, not the model's full prompt.
+
+**Coverage exception:** `--paper --verify-only` succeeds for the three base runs but fails for all three LoRA runs. Each LoRA repeat has 2,088 scored responses and 12 rejected duplicate-label outputs retained in `failures.jsonl`. They are missing predictions, not latency outliers. No repair, imputation or selective retry was used. This is an available-case analysis, not a complete-case certification under the full runbook. Synthetic observations reuse source commits, so pooled row-level tests should not be treated as independent evidence. The same 12 row-condition pairs (seven test rows) fail in every repeat, so missingness may be systematic. At 12,288 with messages the table covers 350 GPT and base rows each versus 348 LoRA rows per repeat. Timing is descriptive and sensitive to warm-up.
+
+Regenerate from the three retained run directories per active model, with no other timestamp directories or stale aggregates. Keep the `results/analysis/RQ1` through `RQ4` output directories clean before regenerating. The aggregation command concatenates repeats; it does not average them.
+
+```bash
+for model in gpt-seed43 Qwen3.6-27B Qwen3.6-27B-LoRA; do
+  python RQ/analysis/data_aggregation/aggregate_experiments.py --model "$model"
+done
+python RQ/analysis/run.py --all
+```
 
 ## Quickstart
 
@@ -102,10 +130,10 @@ Reproduce with `build_repo_pool.py` → `generate_repo_tangled.py` → `validate
 |----|----------|--------|
 | **RQ1** | How does performance degrade as concern count grows? | `hamming_loss` × `concern_count` |
 | **RQ2** | Do commit messages provide useful semantic cues? | `hamming_loss` × `with_message` |
-| **RQ3** | How robust are models to header-preserving truncation? | `hamming_loss` × `context_len` (1024–12288) |
-| **RQ4** | What drives inference latency? | `inference_time` × count / tokens / message |
+| **RQ3** | How robust are models to per-diff prefix truncation on overflow? | `hamming_loss` × `context_len` (1024–12288) |
+| **RQ4** | How does latency vary? | `inference_time` × count / configured budget / message |
 
-RQ1–RQ3 include performance summaries, boxplots, pairwise significance tests (Wilcoxon / Mann-Whitney), and 95% confidence intervals for the manuscript tables; RQ4 reports inference-efficiency analyses. Run them through `RQ/analysis/run.py`; outputs land in `results/analysis/RQ<N>/`.
+RQ1–RQ3 include performance summaries, boxplots, pairwise significance tests (paired Wilcoxon signed-rank on aligned repeat rows), and 95% confidence intervals for the manuscript tables; RQ4 uses configured `context_len`, not measured prompt token counts. Run them through `RQ/analysis/run.py`; outputs land in `results/analysis/RQ<N>/`.
 
 ## Models
 
@@ -127,8 +155,8 @@ Full flags, memory-qualification ladder, and evidence requirements are in [`RQ/S
 ```bash
 uv sync --frozen --python 3.12 --extra local-gpu
 python -m RQ.SLM.unsloth.train --config RQ/SLM/unsloth/configs/qwen3_6_27b.yml
-python -m RQ.SLM.unsloth.infer --adapter outputs/unsloth/<run>/adapter \
-  --config RQ/SLM/unsloth/configs/qwen3_6_27b.yml --output results
+python -m RQ.SLM.unsloth.infer --paper --adapter "$ADAPTER_DIR" \
+  --config RQ/SLM/unsloth/configs/qwen3_6_27b.yml --output "$(mktemp -d)"
 ```
 
 ### Qwen3-14B (arXiv v1)
@@ -143,37 +171,37 @@ These three scripts and the Stanage SLURM job scripts under `scripts/hpc/stanage
 
 ## Supplementary results
 
-Mean Hamming Loss with 95% confidence intervals, as reported in the current manuscript. Machine-readable copies live in `supplementary/`; their generated sources live under `results/analysis/RQ1/`, `RQ2/`, and `RQ3/`.
+R2 mean Hamming Loss with commit-level 95% confidence intervals (available responses per model, not an all-model intersection). Machine-readable copies live in `supplementary/`; their generated sources live under `results/analysis/RQ1/`, `RQ2/`, and `RQ3/`.
 
 ### By concern count (RQ1)
 
 | Count | GPT-4.1 | Qwen3.6 | Qwen3.6-FT |
 |-------|---------|---------|------------|
-| 1 | 0.10 [0.07, 0.13] | 0.09 [0.06, 0.13] | 0.04 [0.02, 0.06] |
-| 2 | 0.16 [0.12, 0.20] | 0.18 [0.13, 0.23] | 0.12 [0.08, 0.16] |
-| 3 | 0.20 [0.16, 0.25] | 0.26 [0.20, 0.31] | 0.14 [0.10, 0.18] |
-| 4 | 0.21 [0.17, 0.25] | 0.24 [0.20, 0.28] | 0.14 [0.10, 0.18] |
-| 5 | 0.14 [0.11, 0.17] | 0.16 [0.13, 0.19] | 0.06 [0.03, 0.09] |
-| **All** | **0.16 [0.15, 0.18]** | **0.19 [0.17, 0.21]** | **0.10 [0.09, 0.12]** |
+| 1 | 0.11 [0.08, 0.14] | 0.09 [0.06, 0.13] | 0.04 [0.02, 0.06] |
+| 2 | 0.15 [0.11, 0.18] | 0.17 [0.12, 0.22] | 0.11 [0.07, 0.15] |
+| 3 | 0.21 [0.17, 0.25] | 0.24 [0.19, 0.29] | 0.14 [0.10, 0.18] |
+| 4 | 0.22 [0.18, 0.26] | 0.24 [0.20, 0.28] | 0.14 [0.10, 0.18] |
+| 5 | 0.16 [0.12, 0.19] | 0.16 [0.13, 0.19] | 0.06 [0.04, 0.09] |
+| **All** | **0.17 [0.15, 0.19]** | **0.18 [0.16, 0.20]** | **0.10 [0.08, 0.12]** |
 
 ### By commit-message inclusion (RQ2)
 
 | Condition | GPT-4.1 | Qwen3.6 | Qwen3.6-FT |
 |-----------|---------|---------|------------|
-| Without Msg | 0.18 [0.17, 0.20] | 0.21 [0.19, 0.22] | 0.15 [0.13, 0.17] |
-| With Msg | 0.16 [0.15, 0.18] | 0.19 [0.17, 0.21] | 0.10 [0.09, 0.12] |
+| Without Msg | 0.18 [0.17, 0.20] | 0.21 [0.19, 0.23] | 0.15 [0.13, 0.17] |
+| With Msg | 0.17 [0.15, 0.19] | 0.18 [0.16, 0.20] | 0.10 [0.08, 0.12] |
 
-For Qwen3.6-FT, including the commit message reduces Hamming Loss from 0.15 to 0.10 — a 31% relative reduction, the largest effect of the three models.
+For Qwen3.6-FT, mean Hamming Loss is 0.1510 without messages (349 commits) and 0.0998 with messages (348 commits). These are marginal means; the package pairs 1,041 repeat rows from 347 commits, not 1,041 independent commits.
 
 ### By token budget (RQ3)
 
 | Token budget | GPT-4.1 | Qwen3.6 | Qwen3.6-FT |
 |--------------|---------|---------|------------|
-| 1024 | 0.15 [0.14, 0.17] | 0.17 [0.15, 0.19] | 0.12 [0.10, 0.14] |
-| 2048 | 0.16 [0.14, 0.17] | 0.18 [0.16, 0.19] | 0.11 [0.10, 0.13] |
-| 4096 | 0.16 [0.14, 0.17] | 0.19 [0.17, 0.21] | 0.11 [0.09, 0.13] |
-| 8192 | 0.16 [0.14, 0.17] | 0.19 [0.17, 0.21] | 0.10 [0.08, 0.12] |
-| 12288 | 0.16 [0.15, 0.18] | 0.19 [0.17, 0.21] | 0.10 [0.09, 0.12] |
+| 1024 | 0.16 [0.14, 0.17] | 0.17 [0.15, 0.19] | 0.11 [0.10, 0.13] |
+| 2048 | 0.16 [0.14, 0.17] | 0.17 [0.15, 0.19] | 0.11 [0.09, 0.13] |
+| 4096 | 0.15 [0.14, 0.17] | 0.18 [0.16, 0.20] | 0.10 [0.09, 0.12] |
+| 8192 | 0.17 [0.15, 0.18] | 0.18 [0.16, 0.20] | 0.10 [0.08, 0.12] |
+| 12288 | 0.17 [0.15, 0.19] | 0.18 [0.16, 0.20] | 0.10 [0.08, 0.12] |
 
 ## Citation
 
