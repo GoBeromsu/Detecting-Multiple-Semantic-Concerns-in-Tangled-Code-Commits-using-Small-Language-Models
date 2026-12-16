@@ -174,7 +174,7 @@ def test_run_evaluation_when_limited_loads_model_once_and_preserves_path_order(
 
     # Then: one loaded backend writes legacy-shaped rows in deterministic msg0/msg1 order.
     assert backend.load_count == 1
-    assert len(backend.calls) == 2
+    assert len(backend.calls) == 3
     assert outcome.canonical is None
     paths = tuple(outcome.result_files)
     assert paths == (
@@ -185,6 +185,27 @@ def test_run_evaluation_when_limited_loads_model_once_and_preserves_path_order(
         with path.open(newline="", encoding="utf-8") as handle:
             assert csv.DictReader(handle).fieldnames == DEFAULT_DF_COLUMNS
     assert backend.validated == [tmp_path / "fixtures" / "adapter"]
+
+
+def test_run_evaluation_when_sweeping_discards_one_untimed_warm_up_call(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Given: a warm-up generation that is slow and fails, as a cold first call can.
+    backend = FakeBackend()
+    backend.fail_calls = frozenset((1,))
+    _patch_runtime(monkeypatch, backend)
+
+    # When: a two-row sweep runs over both message conditions.
+    outcome = run_evaluation(_options(tmp_path, limit=2), started_at=datetime(2026, 7, 31))
+
+    # Then: exactly one extra call precedes the sweep, it repeats the first row's request,
+    # and its output never reaches a result file or the failure history.
+    assert backend.calls == [42, 42, 43, 42, 43]
+    assert outcome.failure_count == 0
+    assert (outcome.run_directory / "failures.jsonl").read_text(encoding="utf-8") == ""
+    for path in outcome.result_files:
+        with path.open(newline="", encoding="utf-8") as handle:
+            assert len(tuple(csv.DictReader(handle))) == 2
 
 
 def test_run_evaluation_when_base_model_is_selected_skips_adapter_and_uses_its_own_tree(
@@ -212,9 +233,9 @@ def test_run_evaluation_when_base_model_is_selected_skips_adapter_and_uses_its_o
 def test_run_evaluation_when_generation_fails_records_it_and_continues_the_sweep(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # Given: a model failure after one successful first-condition row.
+    # Given: a model failure after the warm-up and one successful first-condition row.
     backend = FakeBackend()
-    backend.fail_calls = frozenset((2,))
+    backend.fail_calls = frozenset((3,))
     _patch_runtime(monkeypatch, backend)
 
     # When: the run reaches the failing row.
@@ -247,7 +268,7 @@ def test_run_evaluation_when_resuming_fills_the_gap_in_the_same_run_directory(
 ) -> None:
     # Given: a first pass whose second msg0 row failed and was skipped.
     backend = FakeBackend()
-    backend.fail_calls = frozenset((2,))
+    backend.fail_calls = frozenset((3,))
     _patch_runtime(monkeypatch, backend)
     first = run_evaluation(_options(tmp_path, limit=2), started_at=datetime(2026, 7, 31))
 
@@ -262,7 +283,7 @@ def test_run_evaluation_when_resuming_fills_the_gap_in_the_same_run_directory(
     # only the missing row — completion is keyed by SHA, so the six already-written rows
     # are not re-inferred.
     assert second.run_directory == first.run_directory
-    assert len(resumed_backend.calls) == 1
+    assert len(resumed_backend.calls) == 2  # warm-up + the one missing row
     assert second.failure_count == 0
     with second.result_files[0].open(newline="", encoding="utf-8") as handle:
         shas = [json.loads(row["shas"]) for row in csv.DictReader(handle)]
@@ -275,7 +296,7 @@ def test_run_evaluation_when_resumed_twice_still_finishes_the_run(
     # Given: a three-row sweep whose middle row fails in both message conditions, so each
     # CSV holds rows 0 and 2 and is missing row 1.
     first_backend = FakeBackend()
-    first_backend.fail_calls = frozenset((2, 5))
+    first_backend.fail_calls = frozenset((3, 6))
     _patch_runtime(monkeypatch, first_backend, row_count=3)
     first = run_evaluation(_options(tmp_path, limit=3), started_at=datetime(2026, 7, 31))
     assert first.failure_count == 2
@@ -283,7 +304,7 @@ def test_run_evaluation_when_resumed_twice_still_finishes_the_run(
     # When: a first resume repairs msg0 but hits the failure again in msg1. The repaired row
     # was *appended*, so msg0 now reads rows 0, 2, 1 — out of source order.
     second_backend = FakeBackend()
-    second_backend.fail_calls = frozenset((2,))
+    second_backend.fail_calls = frozenset((3,))
     _patch_runtime(monkeypatch, second_backend, row_count=3)
     second = run_evaluation(
         _options(tmp_path, limit=3, resume=True, run_directory=first.run_directory)
@@ -300,7 +321,7 @@ def test_run_evaluation_when_resumed_twice_still_finishes_the_run(
     # Then: the out-of-order msg0 it inherited is accepted rather than rejected, only the one
     # row msg1 still lacks is regenerated, and the run completes. Rejecting the appended row
     # would strand a 3,500-row sweep with no recovery short of hand-editing CSVs.
-    assert len(third_backend.calls) == 1
+    assert len(third_backend.calls) == 2  # warm-up + the one missing row
     assert third.failure_count == 0
     assert third.run_directory == first.run_directory
 
@@ -420,7 +441,7 @@ def test_run_evaluation_when_a_prior_run_left_an_empty_directory_reinitializes_i
     # failure history, stranding a directory that never held a single result row.
     assert outcome.run_directory == stranded
     assert (stranded / "run_identity.json").is_file()
-    assert len(backend.calls) == 2
+    assert len(backend.calls) == 3
 
 
 def test_run_evaluation_when_a_prior_run_left_results_refuses_to_reuse_the_directory(
@@ -443,7 +464,7 @@ def test_main_when_rows_failed_exits_nonzero_and_names_the_resume_command(
 ) -> None:
     # Given: a sweep driven through the real CLI in which one row's generation fails.
     backend = FakeBackend()
-    backend.fail_calls = frozenset({1})
+    backend.fail_calls = frozenset({2})
     _patch_runtime(monkeypatch, backend)
     config_path, adapter_path = _fixtures(tmp_path, CONFIG_TEXT, ADAPTER_BYTES)
 
@@ -566,17 +587,17 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
     from dataclasses import replace
 
     backend = FakeBackend()
-    backend.fail_calls = frozenset((1,))
+    backend.fail_calls = frozenset((2,))
     _patch_runtime(monkeypatch, backend)
     command = parse_command(['--base', '--paper'])
     assert isinstance(command, EvaluationOptions) and command.paper
     options = replace(_options(tmp_path, limit=2), contexts=command.contexts, paper=True)
     outcome = run_evaluation(options)
-    assert len(backend.calls) == 12 and outcome.failure_count == 1
+    assert len(backend.calls) == 13 and outcome.failure_count == 1
     assert len(outcome.result_files) == 6
     assert json.loads((outcome.run_directory / 'failures.jsonl').read_text())['raw_output'] == 'raw'
     resume = replace(options, resume=True, run_directory=outcome.run_directory)
     with pytest.raises(InferenceRunError, match='resume inputs'):
         run_evaluation(replace(resume, paper=False))
     assert run_evaluation(resume).failure_count == 0
-    assert len(backend.calls) == 13
+    assert len(backend.calls) == 15
