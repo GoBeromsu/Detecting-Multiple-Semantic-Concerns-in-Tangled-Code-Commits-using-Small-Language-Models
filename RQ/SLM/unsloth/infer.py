@@ -316,6 +316,9 @@ def run_evaluation(
         _ = identity_path.write_text(identity, encoding="utf-8")
     result_files: list[Path] = []
     failure_count = 0
+    # The first generate() in a process pays one-off CUDA/kernel initialisation (~40 s on the
+    # 27B paper runs, against ~2 s per row), so one untimed call precedes the first timed row.
+    warmed_up = False
     for with_message in options.message_conditions:
         system_prompt = get_prompt_by_type("Zero-shot", include_message=with_message)
         for context_len in options.contexts:
@@ -329,17 +332,22 @@ def run_evaluation(
                 if row_index in completed:
                     continue
                 row = selected_rows[row_index]
+                request = GenerationRequest(
+                    system_prompt=system_prompt,
+                    commit=commits[row_index],
+                    seed=options.seed + row_index,
+                    temperature=options.temperature,
+                    max_new_tokens=options.max_new_tokens,
+                )
+                if not warmed_up:
+                    warmed_up = True
+                    try:
+                        _ = backend.generate(request)
+                    except (GenerationError, ModelOutputError):
+                        pass  # Discarded either way; the timed call below records any failure.
                 try:
                     started_row = perf_counter()
-                    labels = backend.generate(
-                        GenerationRequest(
-                            system_prompt=system_prompt,
-                            commit=commits[row_index],
-                            seed=options.seed + row_index,
-                            temperature=options.temperature,
-                            max_new_tokens=options.max_new_tokens,
-                        )
-                    )
+                    labels = backend.generate(request)
                     inference_time = perf_counter() - started_row
                 except (GenerationError, ModelOutputError) as error:
                     _append_failure(
