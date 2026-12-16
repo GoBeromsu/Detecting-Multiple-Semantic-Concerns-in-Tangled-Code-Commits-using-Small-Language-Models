@@ -45,7 +45,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset-repo", type=str, default=DATASET_REPO_ID)
     parser.add_argument("--dataset-revision", type=str, default=DATASET_REVISION)
     parser.add_argument("--results-dir", type=str, default=RESULTS_DIR)
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--paper", action="store_true", help="Run all message-on budgets and only 12288 without a message")
+    selection.add_argument(
         "--context-windows",
         type=int,
         nargs="+",
@@ -131,6 +133,7 @@ def main() -> None:
         tangled_df = tangled_df.head(args.limit).reset_index(drop=True)
 
     run_identity = {
+        **({"paper": True} if args.paper else {}),
         "model": args.model,
         "dataset_repo": args.dataset_repo,
         "dataset_revision": args.dataset_revision,
@@ -151,6 +154,8 @@ def main() -> None:
     for shot_type, cw, include_message in product(
         SHOT_TYPES, args.context_windows, (True, False)
     ):
+        if args.paper and not include_message and cw != 12288:
+            continue
         system_prompt: str = prompt.get_prompt_by_type(
             shot_type=shot_type, include_message=include_message
         )

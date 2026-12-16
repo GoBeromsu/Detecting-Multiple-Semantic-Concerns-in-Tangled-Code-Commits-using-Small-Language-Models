@@ -103,6 +103,7 @@ def run_identity(options: EvaluationOptions, expected_shas: Sequence[tuple[str, 
             "commit_renderer_sha256": hashlib.sha256(
                 (Path(__file__).resolve().parents[2] / "main.py").read_bytes()
             ).hexdigest(),
+            **({"paper": True} if options.paper else {}),
             "contexts": list(options.contexts),
             "data_source": options.data_source,
             "max_new_tokens": options.max_new_tokens,
@@ -318,6 +319,8 @@ def run_evaluation(
     for with_message in options.message_conditions:
         system_prompt = get_prompt_by_type("Zero-shot", include_message=with_message)
         for context_len in options.contexts:
+            if options.paper and not with_message and context_len != 12288:
+                continue
             path = result_path_in_run(run_directory, context_len, with_message)
             result_files.append(path)
             completed = _prepare_csv(path, options.resume, expected_shas)
@@ -371,7 +374,7 @@ def run_evaluation(
     # Certify only a gap-free canonical sweep. With residual failures the results already on
     # disk stay valid, so report them and let `--resume` fill the gaps before `--verify-only`.
     canonical = (
-        finalize_run(run_directory)
+        finalize_run(run_directory, paper=options.paper)
         if _is_canonical(options) and failure_count == 0
         else None
     )
@@ -380,7 +383,7 @@ def run_evaluation(
 
 def verify_run(options: VerifyOptions) -> CanonicalRun:
     """Certify an existing run without importing or allocating the ML stack."""
-    return finalize_run(options.run_directory)
+    return finalize_run(options.run_directory, paper=options.paper)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
