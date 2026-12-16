@@ -359,6 +359,29 @@ def test_run_evaluation_when_resuming_with_changed_inputs_rejects(
         )
 
 
+@pytest.mark.parametrize("previous_hash", (None, "0" * 64))
+def test_resume_rejects_missing_or_different_commit_renderer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, previous_hash: str | None
+) -> None:
+    backend = FakeBackend()
+    _patch_runtime(monkeypatch, backend)
+    first = run_evaluation(_options(tmp_path), started_at=datetime(2026, 7, 31))
+    path = first.run_directory / "run_identity.json"
+    identity = json.loads(path.read_text(encoding="utf-8"))
+    if previous_hash is None:
+        del identity["commit_renderer_sha256"]
+    else:
+        identity["commit_renderer_sha256"] = previous_hash
+    path.write_text(
+        json.dumps(identity, ensure_ascii=False, separators=(",", ":"), sort_keys=True),
+        encoding="utf-8",
+    )
+    calls = len(backend.calls)
+    with pytest.raises(InferenceRunError, match="renderer"):
+        run_evaluation(_options(tmp_path, resume=True, run_directory=first.run_directory))
+    assert len(backend.calls) == calls
+
+
 def test_main_when_verify_only_never_loads_ml_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     # Given: a complete canonical result tree and a loader that would fail if called.
     from RQ.SLM.unsloth import infer as infer_transformers
