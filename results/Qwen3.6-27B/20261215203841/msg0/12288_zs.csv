@@ -1,5 +1,5 @@
 predicted_types,actual_types,inference_time,shas,precision,recall,f1,exact_match,hamming_loss,context_len,with_message,concern_count
-"[""fix"", ""test""]","[""test""]",41.21605378200001,"[""7c48976f943e1e9b5850967b6f2963a205476ded""]",0.5,1.0,0.6666666666666666,False,0.14285714285714285,12288,False,1
+"[""fix"", ""test""]","[""test""]",1.0390443659999988,"[""7c48976f943e1e9b5850967b6f2963a205476ded""]",0.5,1.0,0.6666666666666666,False,0.14285714285714285,12288,False,1
 "[""feat"", ""test""]","[""refactor""]",1.1334069839999898,"[""5748ff57ebafe94c4979eafa790d9a84812ca440""]",0.0,0.0,0.0,False,0.42857142857142855,12288,False,1
 "[""docs""]","[""docs""]",0.8031329739999933,"[""be8dd55c2179a1743ddbda56b5e88a1a89c92bcc""]",1.0,1.0,1.0,True,0.0,12288,False,1
 "[""feat""]","[""feat""]",0.6833563460000107,"[""15b8e4bc9349ce017f65e10b95cae48b0aa11828""]",1.0,1.0,1.0,True,0.0,12288,False,1
