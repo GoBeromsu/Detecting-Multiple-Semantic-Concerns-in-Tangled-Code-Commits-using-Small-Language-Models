@@ -1,4 +1,6 @@
+import hashlib
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -12,3 +14,8 @@ def test_paper_does_not_repurpose_explicit_windows(monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['gpt', '--paper', '--context-windows', '1024'])
     with pytest.raises(SystemExit):
         infer.parse_args()
+
+
+def test_renderer_hash_matches_shared_renderer():
+    expected = hashlib.sha256((Path(__file__).resolve().parents[1] / 'RQ' / 'main.py').read_bytes()).hexdigest()
+    assert infer.renderer_sha256() == expected
