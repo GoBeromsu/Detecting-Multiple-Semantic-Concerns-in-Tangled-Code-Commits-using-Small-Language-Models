@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import os
 import sys
 import json
@@ -37,6 +38,11 @@ SEED = 42
 TEMPERATURE = 0.3
 INCLUDE_MESSAGE = True
 START_TIME_STR: str = datetime.now().strftime("%Y%m%d%H%M%S")
+
+
+def renderer_sha256() -> str:
+    """Hash of the shared commit renderer, matching the SLM run identity."""
+    return hashlib.sha256(Path(rq_main.__file__).read_bytes()).hexdigest()
 
 
 def parse_args() -> argparse.Namespace:
@@ -137,6 +143,7 @@ def main() -> None:
         "model": args.model,
         "dataset_repo": args.dataset_repo,
         "dataset_revision": args.dataset_revision,
+        "commit_renderer_sha256": renderer_sha256(),
         "context_windows": args.context_windows,
         "shot_types": SHOT_TYPES,
         "seed": SEED,
