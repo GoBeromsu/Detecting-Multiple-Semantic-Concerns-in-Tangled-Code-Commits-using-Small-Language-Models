@@ -1,6 +1,6 @@
 {
   "analysis_info": {
-    "timestamp": "2026-12-16T10:36:59.587834+00:00",
+    "timestamp": "2026-12-16T11:52:11.389710+00:00",
     "analysis_type": "efficiency_commit_message_correlation",
     "input_files": [
       "results/Qwen3.6-27B-LoRA/avg_result/msg0/12288_zs.csv",
@@ -8,25 +8,22 @@
     ]
   },
   "correlation_analysis": {
-    "pearson_r": -0.0099,
-    "p_value": 0.6494712725834918,
+    "pearson_r": 0.0401,
+    "p_value": 0.06701574510697171,
     "significant": false
   },
   "outlier_analysis": {
     "method": "IQR",
-    "count": 4,
+    "count": 1,
     "values": [
-      40.8,
-      40.26,
-      48.49,
       5.25
     ]
   },
   "inference_time": {
-    "mean": 2.0059,
-    "std": 1.8789,
+    "mean": 1.9456,
+    "std": 1.036,
     "min": 0.4928,
-    "max": 48.4926,
+    "max": 5.2547,
     "unit": "seconds"
   },
   "sample_size": 2091,
@@ -37,8 +34,8 @@
     },
     "without_message": {
       "count": 1047,
-      "mean": 2.0246
+      "mean": 1.9042
     },
-    "mean_difference": -0.0374
+    "mean_difference": 0.083
   }
 }
