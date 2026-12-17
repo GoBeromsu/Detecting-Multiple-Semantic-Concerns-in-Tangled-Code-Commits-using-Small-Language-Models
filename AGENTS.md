@@ -34,7 +34,7 @@ Concern-is-All-You-Need/
 | Current manuscript (reported tables) | Qwen3.6-27B BF16 LoRA, local GPU host | `results/{gpt,Qwen3.6-27B,Qwen3.6-27B-LoRA}/` + `supplementary/` |
 | arXiv v1 provenance | Qwen3-14B on Stanage SLURM | tag `arxiv-v1-results`: `results/{gpt,Qwen,Qwen3-14B-LoRA}/` |
 
-`results/` holds only the current 27B arm, and `RQ/analysis/config.yaml` points at it. The public arXiv v1 text still describes 14B; reproduce that arm from a checkout of the `arxiv-v1-results` tag, not by editing outputs. Milestone tags: `dissertation`, `arxiv-v1`/`emse-r0`, `arxiv-v2`, `arxiv-v3`/`emse-r1`, `emse-r2`.
+`results/` holds only the current 27B arm, and `RQ/analysis/config.yaml` points at it. The public arXiv v1 text still describes 14B; reproduce that arm in a separate clone at tag `arxiv-v1` with its own environment, after copying the three 14B dirs from tag `arxiv-v1-results` (README, "Two model paths"). The `arxiv-v1-results` config itself selects the 27B arm. Never run another checkout with this repo's `.venv`: the editable install imports this checkout's `RQ`. Milestone tags: `dissertation`, `arxiv-v1`/`emse-r0`, `arxiv-v2`, `arxiv-v3`/`emse-r1`, `emse-r2`.
 
 ## WHERE TO LOOK
 | Task | Location |

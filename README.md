@@ -31,7 +31,14 @@ The package contains everything needed to reproduce the study end to end:
 | **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | R2 results selected by `RQ/analysis/config.yaml`; see coverage exception below | `results/gpt/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
 | **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Frozen — scripts are hash-locked and must stay byte-identical | Tag [`arxiv-v1-results`](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/arxiv-v1-results/results): `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
 
-`results/` holds only the current results. `results/analysis/` is regenerated from `RQ/analysis/config.yaml`; `supplementary/` mirrors the generated summaries. Reproduce the 14B arm from a checkout of the `arxiv-v1-results` tag.
+`results/` holds only the current results. `results/analysis/` is regenerated from `RQ/analysis/config.yaml`; `supplementary/` mirrors the generated summaries. The `arxiv-v1-results` tag stores the 14B result files, but its analysis config selects the 27B arm. To reproduce the arXiv v1 analysis, use a separate clone at the `arxiv-v1` tag with its own environment, and copy the three 14B directories in from `arxiv-v1-results`:
+
+```bash
+git clone --branch arxiv-v1 https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models.git v1
+cd v1
+git archive arxiv-v1-results results/gpt results/Qwen results/Qwen3-14B-LoRA | tar -x
+uv run --extra dev python RQ/analysis/run.py --all
+```
 
 ### Versions
 
