@@ -113,7 +113,7 @@ Environment variables: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (Hugging
 │   │   ├── configs/                # legacy model configs + hosts/ profile
 │   │   └── unsloth/                # Qwen3.6-27B BF16 LoRA package + RUNBOOK.md
 │   ├── analysis/                   # unified RQ1-4 dispatcher (see RQ/analysis/AGENTS.md)
-│   │   ├── config.yaml             # single source of truth for every RQ script
+│   │   ├── config.yaml             # input paths for every RQ script except RQ2/msg_impact_analysis.py
 │   │   ├── run.py                  # entry point
 │   │   ├── RQ1/ RQ2/ RQ3/ RQ4/     # per-RQ scripts
 │   │   ├── data_aggregation/       # aggregate/average repeated experiment runs

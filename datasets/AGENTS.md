@@ -1,32 +1,36 @@
-# datasets/ — 3-STAGE TANGLED-COMMIT PIPELINE
+# datasets: three-stage tangled-commit pipeline
 
-Builds the multi-concern commit dataset. Run stages in order; each consumes the prior stage's output.
+These scripts build the multi-concern commit dataset. Run the stages in order. Each stage reads the output of the previous one.
 
-## Pipeline (`scripts/`)
-| Stage | Script | In → Out |
-|-------|--------|----------|
-| 1 | `build_repo_pool.py` | `data/CCS Dataset.csv` → `data/repo_grouped_pool.csv` |
-| 2 | `generate_repo_tangled.py` | pool → `data/tangled_ccs_dataset_{train,test}.csv` + `data/repo_split.json` |
-| 3 | `validate_repo_dataset.py` | all of the above → PASS/FAIL report (+ dist charts) |
-| upload | `upload_to_huggingface.py` | validated CSVs → HF dataset |
+| Stage | Script | Input -> output |
+|-------|--------|-----------------|
+| 1 | `scripts/build_repo_pool.py` | `data/CCS Dataset.csv` -> `data/repo_grouped_pool.csv` |
+| 2 | `scripts/generate_repo_tangled.py` | pool -> `data/tangled_ccs_dataset_{train,test}.csv` and `data/repo_split.json` |
+| 3 | `scripts/validate_repo_dataset.py` | all of the above -> PASS or FAIL report and distribution charts |
+| Upload | `scripts/upload_to_huggingface.py` | data, scripts and dataset card -> Hugging Face dataset. Also deletes a fixed list of obsolete remote files (three old scripts and `dataset_info.yaml`). Ask the author first and run `--dry-run` before a real upload. The token comes from a positional argument, then `HUGGINGFACE_HUB_TOKEN`, `HF_TOKEN` or `HUGGINGFACE_TOKEN`, then cached credentials |
 
-Stage 1: taxonomy remap (style/perf→refactor, chore dropped → 7 types), token filter ≤12288 (cl100k), repo eligibility ≥5 types.
-Stage 2: **intra-repo tangling only** (no cross-repo — avoids style leakage), seeded reuse-weighted selection, repo-disjoint 80/20 split.
-Stage 3: asserts repo-disjointness, per-type uniformity, exact per-count row counts, no duplicate SHA-sets, real tiktoken budget re-check.
+- Stage 1 maps the taxonomy to seven types (style and perf become refactor, chore is dropped). It keeps commits of at most 12,288 tokens (`cl100k_base`) and repositories with at least five types.
+- Stage 2 tangles commits only within one repository, so that coding style cannot leak across repositories. Commit selection is seeded (`SEED=43`) and reuse-weighted. The 80/20 repository-disjoint split is a deterministic greedy assignment and uses no seed.
+- Stage 3 checks repository disjointness, per-type uniformity, exact row counts per concern count, no duplicate SHA sets, and the token budget with tiktoken. The repository counts (21 and 15) are checked by `__test__/test_dataset_distribution.py`, not by Stage 3.
 
-Other scripts (`analyze_token_distribution`, `concern_token_boxplot`, `analyze_colocation`, `audit_combination_coverage`, `verify_hf_sync`, plot_*) are diagnostics — not part of the build chain.
+The other scripts (`analyze_*`, `concern_token_boxplot`, `audit_combination_coverage`, `verify_hf_sync`, `plot_*`, `structural_validity/`) are diagnostics. They are not part of the build chain. Most write to `results/analysis/` outside the `RQ<N>` folders. `audit_combination_coverage` writes to `.omo/evidence/dataset/`, and `verify_hf_sync` prints to the terminal.
 
-## Invariants (assertion boundaries — scripts fail loudly)
-- `SEED=43`, `MAX_TOKENS=12288`, 7 types, concern counts 1–5.
-- Train **1400** rows (280/count, 21 repos), Test **350** (70/count, 15 repos).
-- Per-type uniformity 0.00pp deviation; train/test repo sets disjoint.
+## Invariants
+
+`SEED=43`, `MAX_TOKENS=12288` and `PINNED_TRAIN_REPO` are settings in `generate_repo_tangled.py`. Nothing checks them afterwards. Stage 3 or the tests check the other properties.
+
+- `SEED=43`, `MAX_TOKENS=12288`, seven types, concern counts 1 to 5.
+- Train: 1,400 rows (280 per count, 21 repositories). Test: 350 rows (70 per count, 15 repositories). The 80/20 ratio holds for rows, not for repositories.
+- Per-type deviation is 0.00 percentage points. Train and test repositories are disjoint.
 - `PINNED_TRAIN_REPO="camunda/zeebe"`.
-- Note: the 27B path (`RQ/SLM/unsloth/`) retains all 1400 train rows — no token-overflow exclusion exists there.
+- The 27B path (`RQ/SLM/unsloth/`) uses all 1,400 training rows. It excludes no rows for length.
 
 ## Conventions
-- CSV columns `types` and `shas` are **JSON-encoded** — parse with `json.loads`, not as plain strings.
-- Stage 2 backs up prior train/test CSVs to `data/legacy/` before overwrite.
 
-## DO NOT
-- Hand-edit `data/*.csv` — regenerate via the owning stage script.
-- Apply manual quality filtering beyond the token budget (by design).
+- The CSV columns `types` and `shas` are JSON-encoded. Parse them with `json.loads`.
+- Stage 2 copies the previous train and test CSVs to `data/legacy/` before it overwrites them.
+
+## Rules
+
+- Do not edit `data/*.csv` by hand. Regenerate them with the stage that owns them, so that the dataset stays reproducible from the seed.
+- Do not add quality filters beyond the token budget and the repository eligibility rule. The paper describes only these two filters.

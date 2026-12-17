@@ -1,36 +1,45 @@
-# RQ/analysis — UNIFIED RQ1–4 DISPATCHER
+# RQ/analysis: RQ1-4 dispatcher
 
-Meta-runner that orchestrates 17 analysis scripts from one config. Not a library — everything flows through `run.py`.
+`run.py` runs the 17 analysis scripts that `config.yaml` lists. This folder is not a library. Run everything through `run.py`.
 
-## Entry point
 ```bash
-python RQ/analysis/run.py --rq 1 2 3 4   # selected RQs
-python RQ/analysis/run.py --all          # every RQ
-python RQ/analysis/run.py --list         # list without running
+uv run python RQ/analysis/run.py --rq 1 2 3 4   # selected RQs
+uv run python RQ/analysis/run.py --all          # every RQ
+uv run python RQ/analysis/run.py --list         # list the scripts without running them
 ```
-`run.py` reads `config.yaml`, then for each script spawns `python -m RQ.analysis.RQ<N>.<module>` as a subprocess. Module name derives from each entry's `file` field (drop `.py`).
 
-## config.yaml = single source of truth
-- `common`: `context_lengths=[1024,2048,4096,8192,12288]`, `default_context=12288`, results/output bases.
-- `models`: GPT-4.1, Qwen, QwenFT with CSV path templates `msg{msg}/{context}_zs.csv`. Currently bound to the revised manuscript's 27B arm: `results/gpt`, `results/Qwen3.6-27B`, and `results/Qwen3.6-27B-LoRA`.
-- `rq1–4`: name, description, per-script `{file, models/csv_files, required_columns}`.
+For each script, `run.py` starts `python -m RQ.analysis.RQ<N>.<module>` as a subprocess. The module name is the `file` field of the entry without `.py`, with hyphens changed to underscores. When you add a script to `config.yaml`, check that `run.py --list` shows it and that the module path resolves.
 
-## The four RQs (mind the numbering)
-| RQ | Question | Primary column |
-|----|----------|----------------|
-| RQ1 | impact of concern **count** | `hamming_loss` × `concern_count` |
-| RQ2 | impact of **commit message** | `hamming_loss` × `with_message` (0/1) |
-| RQ3 | token-budget **robustness** | `hamming_loss` × `context_len` (sweep) |
-| RQ4 | inference **efficiency** | `inference_time` × count/tokens/message |
+## Configuration
 
-Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py` (Wilcoxon/Mann-Whitney), `summary_ci.py` (commit-level 95% CI for manuscript tables), `data_aggregation/{aggregate,average}_experiments.py`.
+`config.yaml` sets the paths for almost every script:
 
-## Inputs / outputs
-- Reads model CSVs from `results/<model>/.../msg{0,1}/<context>_zs.csv` (QwenFT uses an aggregated CSV).
-- Writes to `results/analysis/RQ<N>/`.
-- `supplementary/` mirrors the revised manuscript's generated 27B mean/CI tables. The arXiv v1 14B arm is kept at tag `arxiv-v1-results`.
+- `common`: token budgets `[1024, 2048, 4096, 8192, 12288]` and default budget 12288. The output folder `results/analysis` is fixed in `RQ/analysis/__init__.py`, not by `common.output_base`.
+- `models`: GPT-4.1, Qwen and QwenFT, bound to `results/gpt`, `results/Qwen3.6-27B` and `results/Qwen3.6-27B-LoRA`. CSV paths follow `msg{msg}/{context}_zs.csv`.
+- `rq1` to `rq4`: name, description, and each script's file and input CSVs. Only RQ4 scripts list `required_columns`.
 
-## DO NOT
-- Add a script to `config.yaml` without confirming `run.py`'s dispatch resolves its module path.
-- Hand-edit `results/analysis/` — regenerate by re-running the RQ.
-- Assume dataset imbalance — all RQs rely on the 1/7 per-type uniformity guaranteed by `datasets/`.
+One exception: `RQ2/msg_impact_analysis.py` has its own default paths in `DEFAULT_MODEL_CONFIGS` and does not read `config.yaml`. When you change a result path, change it there too.
+
+## The four RQs
+
+| RQ | Question | Primary columns |
+|----|----------|-----------------|
+| RQ1 | Effect of concern count | `hamming_loss` by `concern_count` |
+| RQ2 | Effect of the commit message | `hamming_loss` by `with_message` (0 or 1) |
+| RQ3 | Robustness to the token budget | `hamming_loss` by `context_len` |
+| RQ4 | Inference efficiency | `inference_time` by concern count, token budget (`context_len`) and message |
+
+Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py` (paired Wilcoxon signed-rank test and Vargha-Delaney Â12 effect size), `summary_ci.py` (commit-level 95% CI for the manuscript tables).
+
+`data_aggregation/aggregate_experiments.py --model <folder>` builds `avg_result/` from the run folders of one model. It concatenates the repeats. It does not average them. `data_aggregation/average_experiments.py` is an older script for per-run JSON summaries, and the current runs do not have those summaries.
+
+## Inputs and outputs
+
+- Inputs: `results/<model>/avg_result/msg{0,1}/<context>_zs.csv`. QwenFT also reads an aggregated CSV.
+- Outputs: `results/analysis/RQ<N>/`. `supplementary/` holds hand copies of seven of these tables. The root `AGENTS.md` lists the check.
+- The arXiv v1 14B results are at tag `arxiv-v1-results`. The root `AGENTS.md` explains how to rerun them.
+
+## Rules
+
+- Do not edit `results/analysis/` by hand. Rerun the RQ, so that every number traces to code.
+- The analyses assume the uniform type distribution (1/7 per type) that `datasets/` guarantees. If the dataset changes, check that assumption first.
