@@ -28,10 +28,21 @@ The package contains everything needed to reproduce the study end to end:
 
 | Path | Model | Status | Results |
 |------|-------|--------|---------|
-| **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | R2 results selected by `RQ/analysis/config.yaml`; see coverage exception below | `results/gpt-seed43/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
-| **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Frozen — scripts are hash-locked and must stay byte-identical | `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
+| **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | R2 results selected by `RQ/analysis/config.yaml`; see coverage exception below | `results/gpt/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
+| **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Frozen — scripts are hash-locked and must stay byte-identical | Tag [`arxiv-v1-results`](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/arxiv-v1-results/results): `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
 
-`results/analysis/` is regenerated from whichever arm `RQ/analysis/config.yaml` selects; `supplementary/` mirrors the active generated summaries. The 14B arm requires changing both `models:` and the per-script paths in a separate checkout.
+`results/` holds only the current results. `results/analysis/` is regenerated from `RQ/analysis/config.yaml`; `supplementary/` mirrors the generated summaries. Reproduce the 14B arm from a checkout of the `arxiv-v1-results` tag.
+
+### Versions
+
+| Tag | Milestone |
+|-----|-----------|
+| `dissertation` | MSc dissertation, University of Sheffield (2025-09-08) |
+| `arxiv-v1`, `emse-r0` | arXiv:2601.21298v1 and the initial EMSE submission (Qwen3-14B) |
+| `arxiv-v2` | arXiv:2601.21298v2 (Qwen3.6-27B) |
+| `arxiv-v3`, `emse-r1` | arXiv:2601.21298v3 and the first EMSE revision |
+| `arxiv-v1-results` | Last commit holding the Qwen3-14B result directories |
+| `emse-r2` | Second EMSE revision (added at submission) |
 
 ## Corrected paper sweep (R2)
 
@@ -42,20 +53,20 @@ Use a clean output root for each new experiment. Do not run inference into a che
 ```bash
 OUT=$(mktemp -d)
 python -m RQ.GPT.infer --paper --dataset-repo Berom0227/tangled-ccs-commits \
-  --dataset-revision 65b09af76f3e9badf4a28bf7a641b1d2930a26b5 --results-dir "$OUT/gpt-seed43"
+  --dataset-revision 65b09af76f3e9badf4a28bf7a641b1d2930a26b5 --results-dir "$OUT/gpt"
 export UNSLOTH_COMPILE_DISABLE=1
 python -m RQ.SLM.unsloth.infer --paper --base --output "$OUT"
 python -m RQ.SLM.unsloth.infer --paper --adapter "$ADAPTER_DIR" --output "$OUT"
 ```
 
-The package runners generated the CSVs. The interrupted GPT sweep `20261216052443` is excluded in full, including its resumed suffix. The replacement is a fresh sweep, not a selective retry. The other two GPT runs are unchanged. `gpt-seed43` is a historical directory name: 43 is the data split seed. GPT uses `gpt-4.1-2025-04-14`, seed 42 and temperature 0.3. Qwen uses the same per-row seed schedule across repeats (42 + row index). Repeats are not independent samples. GPU inference used RTX PRO 6000 Blackwell Server Edition and the unmerged [adapter](https://huggingface.co/Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter/tree/8e1ff7ec0782fc4ce8f018a85cc20a8be129a4e9). The budget counts rendered commit text with `cl100k_base`, not the model's full prompt.
+The package runners generated the CSVs. The interrupted GPT sweep `20261216052443` is excluded in full, including its resumed suffix. The replacement is a fresh sweep, not a selective retry. The other two GPT runs are unchanged. GPT uses `gpt-4.1-2025-04-14`, seed 42 and temperature 0.3. Qwen uses the same per-row seed schedule across repeats (42 + row index). Repeats are not independent samples. GPU inference used RTX PRO 6000 Blackwell Server Edition and the unmerged [adapter](https://huggingface.co/Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter/tree/8e1ff7ec0782fc4ce8f018a85cc20a8be129a4e9). The budget counts rendered commit text with `cl100k_base`, not the model's full prompt.
 
 **Coverage exception:** `--paper --verify-only` succeeds for the three base runs but fails for all three LoRA runs. Each LoRA repeat has 2,088 scored responses and 12 rejected duplicate-label outputs retained in `failures.jsonl`. They are missing predictions, not latency outliers. No repair, imputation or selective retry was used. This is an available-case analysis, not a complete-case certification under the full runbook. Synthetic observations reuse source commits, so pooled row-level tests should not be treated as independent evidence. The same 12 row-condition pairs (seven test rows) fail in every repeat, so missingness may be systematic. At 12,288 with messages the table covers 350 GPT and base rows each versus 348 LoRA rows per repeat. Timing is descriptive and sensitive to warm-up.
 
 Regenerate from the three retained run directories per active model, with no other timestamp directories or stale aggregates. Keep the `results/analysis/RQ1` through `RQ4` output directories clean before regenerating. The aggregation command concatenates repeats; it does not average them.
 
 ```bash
-for model in gpt-seed43 Qwen3.6-27B Qwen3.6-27B-LoRA; do
+for model in gpt Qwen3.6-27B Qwen3.6-27B-LoRA; do
   python RQ/analysis/data_aggregation/aggregate_experiments.py --model "$model"
 done
 python RQ/analysis/run.py --all
@@ -89,7 +100,7 @@ Environment variables: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (Hugging
 │       └── analyze_*.py, plot_*.py       # diagnostics, not part of the build chain
 │
 ├── RQ/
-│   ├── GPT/infer.py                # GPT-4.1 zero-shot inference -> results/gpt*/
+│   ├── GPT/infer.py                # GPT-4.1 zero-shot inference -> results/gpt/
 │   ├── SLM/                        # two independent model paths (see RQ/SLM/AGENTS.md)
 │   │   ├── train.py infer.py convert_to_gguf.py   # frozen arXiv v1 14B path
 │   │   ├── configs/                # legacy model configs + hosts/ profile

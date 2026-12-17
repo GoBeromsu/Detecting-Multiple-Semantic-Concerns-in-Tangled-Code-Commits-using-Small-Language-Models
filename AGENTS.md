@@ -10,7 +10,7 @@ Replication package for arXiv:2601.21298 (Koh, Walkinshaw, Shin — preprint, un
 Concern-is-All-You-Need/
 ├── app.py                    # Streamlit entrypoint (uses visual_eval/)
 ├── RQ/
-│   ├── GPT/infer.py          # GPT-4.1 zero-shot inference → results/gpt*/
+│   ├── GPT/infer.py          # GPT-4.1 zero-shot inference → results/gpt/
 │   ├── SLM/                  # TWO paths — see RQ/SLM/AGENTS.md
 │   │   ├── train.py infer.py convert_to_gguf.py   # arXiv v1 14B path (frozen, hash-locked)
 │   │   ├── configs/          # legacy configs + hosts/ profile
@@ -31,10 +31,10 @@ Concern-is-All-You-Need/
 ## CURRENT MANUSCRIPT VS ARXIV V1
 | Arm | Model | Result dirs |
 |-----|-------|-------------|
-| Current manuscript (reported tables) | Qwen3.6-27B BF16 LoRA, local GPU host | `results/{gpt-seed43,Qwen3.6-27B,Qwen3.6-27B-LoRA}/` + `supplementary/` |
-| arXiv v1 provenance | Qwen3-14B on Stanage SLURM | `results/{gpt,Qwen,Qwen3-14B-LoRA}/` |
+| Current manuscript (reported tables) | Qwen3.6-27B BF16 LoRA, local GPU host | `results/{gpt,Qwen3.6-27B,Qwen3.6-27B-LoRA}/` + `supplementary/` |
+| arXiv v1 provenance | Qwen3-14B on Stanage SLURM | tag `arxiv-v1-results`: `results/{gpt,Qwen,Qwen3-14B-LoRA}/` |
 
-`RQ/analysis/config.yaml` points at the **current 27B/seed43 arm**, so `results/analysis/` and `supplementary/` carry Qwen3.6 results. The public arXiv v1 text still describes 14B; reproduce that arm by re-pointing the `models:` block, not by editing outputs.
+`results/` holds only the current 27B arm, and `RQ/analysis/config.yaml` points at it. The public arXiv v1 text still describes 14B; reproduce that arm from a checkout of the `arxiv-v1-results` tag, not by editing outputs. Milestone tags: `dissertation`, `arxiv-v1`/`emse-r0`, `arxiv-v2`, `arxiv-v3`/`emse-r1`, `emse-r2`.
 
 ## WHERE TO LOOK
 | Task | Location |

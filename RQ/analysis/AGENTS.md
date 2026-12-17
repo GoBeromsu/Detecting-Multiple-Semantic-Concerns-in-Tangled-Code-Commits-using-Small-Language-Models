@@ -12,7 +12,7 @@ python RQ/analysis/run.py --list         # list without running
 
 ## config.yaml = single source of truth
 - `common`: `context_lengths=[1024,2048,4096,8192,12288]`, `default_context=12288`, results/output bases.
-- `models`: GPT-4.1, Qwen, QwenFT with CSV path templates `msg{msg}/{context}_zs.csv`. Currently bound to the revised manuscript's 27B arm: `results/gpt-seed43`, `results/Qwen3.6-27B`, and `results/Qwen3.6-27B-LoRA`.
+- `models`: GPT-4.1, Qwen, QwenFT with CSV path templates `msg{msg}/{context}_zs.csv`. Currently bound to the revised manuscript's 27B arm: `results/gpt`, `results/Qwen3.6-27B`, and `results/Qwen3.6-27B-LoRA`.
 - `rq1–4`: name, description, per-script `{file, models/csv_files, required_columns}`.
 
 ## The four RQs (mind the numbering)
@@ -28,7 +28,7 @@ Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py
 ## Inputs / outputs
 - Reads model CSVs from `results/<model>/.../msg{0,1}/<context>_zs.csv` (QwenFT uses an aggregated CSV).
 - Writes to `results/analysis/RQ<N>/`.
-- `supplementary/` mirrors the revised manuscript's generated 27B mean/CI tables. The arXiv v1 14B arm remains under `results/{gpt,Qwen,Qwen3-14B-LoRA}`.
+- `supplementary/` mirrors the revised manuscript's generated 27B mean/CI tables. The arXiv v1 14B arm is kept at tag `arxiv-v1-results`.
 
 ## DO NOT
 - Add a script to `config.yaml` without confirming `run.py`'s dispatch resolves its module path.
