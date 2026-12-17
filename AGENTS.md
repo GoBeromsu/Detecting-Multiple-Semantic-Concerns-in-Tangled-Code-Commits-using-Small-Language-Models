@@ -1,71 +1,94 @@
-# DETECTING MULTIPLE SEMANTIC CONCERNS IN TANGLED CODE COMMITS — REPLICATION PACKAGE
+# Replication package: Detecting Multiple Semantic Concerns in Tangled Code Commits
 
-**Generated:** 2026-09-03 · own git repo · branch `main`
+This repository is the public replication package for the paper by Beomsu Koh, Neil Walkinshaw and Donghwan Shin (University of Sheffield). The paper is [arXiv:2601.21298](https://arxiv.org/abs/2601.21298) and is in its second revision at Empirical Software Engineering (EMSE-D-26-00042R1). The code builds the tangled-commit dataset, runs GPT-4.1 and Qwen inference, fine-tunes Qwen with LoRA, and analyses RQ1 to RQ4.
 
-## OVERVIEW
-Replication package for arXiv:2601.21298 (Koh, Walkinshaw, Shin — preprint, under review). The main part of the work was carried out at the University of Sheffield. Python research code covering dataset construction, GPT-4.1 + Qwen inference, LoRA fine-tuning, unified RQ1–4 analysis, and a Streamlit result explorer.
+Reviewers and readers use this repository to check the numbers in the paper. A wrong path, a changed result file or a broken reproduction command is a visible error in a published artifact. So treat every change to `results/`, `supplementary/`, `RQ/analysis/config.yaml` and `README.md` as a change to the evidence of the paper.
 
-## STRUCTURE
+## Layout
+
 ```
-Concern-is-All-You-Need/
-├── app.py                    # Streamlit entrypoint (uses visual_eval/)
+├── app.py                     # Streamlit explorer (uses visual_eval/)
 ├── RQ/
-│   ├── GPT/infer.py          # GPT-4.1 zero-shot inference → results/gpt/
-│   ├── SLM/                  # TWO paths — see RQ/SLM/AGENTS.md
-│   │   ├── train.py infer.py convert_to_gguf.py   # arXiv v1 14B path (frozen, hash-locked)
-│   │   ├── configs/          # legacy configs + hosts/ profile
-│   │   └── unsloth/          # Qwen3.6-27B local BF16 LoRA package (+ RUNBOOK.md)
-│   ├── analysis/             # unified RQ1–4 analysis — see RQ/analysis/AGENTS.md
-│   └── main.py               # header-preserving token truncation (unrelated to analysis/)
-├── datasets/                 # 3-stage dataset pipeline — see datasets/AGENTS.md
-│   └── scripts/structural_validity/  # diff-level colocation + structural checks
-├── utils/                    # eval.py prompt.py model.py llms/ (lazy-import facade)
-├── visual_eval/              # Streamlit dashboard components
-├── scripts/hpc/stanage-slurm/ # FROZEN Stanage HPC SLURM *.sh + environment.yml (arXiv v1)
-├── scripts/blackwell/        # local 27B GPU-host tmux/attach helpers
-├── results/                  # GENERATED outputs only (timestamped) — never hand-edit
-├── supplementary/            # revised manuscript's 27B result + CI tables
-└── __test__/                 # pytest (CPU-only); unsloth/ subtree + fixtures/
+│   ├── GPT/infer.py           # GPT-4.1 zero-shot inference -> results/gpt/
+│   ├── SLM/                   # two model paths, see RQ/SLM/AGENTS.md
+│   ├── analysis/              # RQ1-4 analysis, see RQ/analysis/AGENTS.md
+│   └── main.py                # token-truncation helper, not the analysis entry point
+├── datasets/                  # dataset pipeline, see datasets/AGENTS.md
+├── utils/                     # metrics, prompts, LLM clients
+├── visual_eval/               # Streamlit components
+├── scripts/hpc/stanage-slurm/ # Stanage SLURM jobs for the arXiv v1 14B path
+├── scripts/blackwell/         # helpers for the local 27B GPU host
+├── results/                   # model outputs and generated analysis
+├── supplementary/             # copies of the generated mean and CI tables
+└── __test__/                  # CPU-only pytest suite
 ```
 
-## CURRENT MANUSCRIPT VS ARXIV V1
-| Arm | Model | Result dirs |
-|-----|-------|-------------|
-| Current manuscript (reported tables) | Qwen3.6-27B BF16 LoRA, local GPU host | `results/{gpt,Qwen3.6-27B,Qwen3.6-27B-LoRA}/` + `supplementary/` |
-| arXiv v1 provenance | Qwen3-14B on Stanage SLURM | tag `arxiv-v1-results`: `results/{gpt,Qwen,Qwen3-14B-LoRA}/` |
+`CLAUDE.md` only points to this file and the three scoped files. Keep all guidance here so that the two files cannot drift apart.
 
-`results/` holds only the current 27B arm, and `RQ/analysis/config.yaml` points at it. The public arXiv v1 text still describes 14B; reproduce that arm in a separate clone at tag `arxiv-v1` with its own environment, after copying the three 14B dirs from tag `arxiv-v1-results` (README, "Two model paths"). The `arxiv-v1-results` config itself selects the 27B arm. Never run another checkout with this repo's `.venv`: the editable install imports this checkout's `RQ`. Milestone tags: `dissertation`, `arxiv-v1`/`emse-r0`, `arxiv-v2`, `arxiv-v3`/`emse-r1`, `emse-r2`.
+## Results and versions
 
-## WHERE TO LOOK
-| Task | Location |
-|------|----------|
-| Qwen3.6-27B training/inference | `RQ/SLM/unsloth/` (invoke `python -m RQ.SLM.unsloth.{train,infer,memory}`) |
-| arXiv v1 14B path | `RQ/SLM/{train,infer,convert_to_gguf}.py` (frozen) |
-| Dataset build/tangle/validate | `datasets/scripts/` |
-| Run analysis | `RQ/analysis/run.py --rq 1 2 3 4 \| --all \| --list` |
-| Shared metrics/prompts/LLM clients | `utils/` |
-| Concern-type enum, DF columns | `utils/llms/constant.py` (`COMMIT_TYPES`, `DEFAULT_DF_COLUMNS`) |
+`results/` holds only the results that the current manuscript reports:
 
-## COMMANDS
+- `results/gpt/`, `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/` hold three repeated runs per model and their `avg_result/` aggregates.
+- `results/analysis/RQ1` to `RQ4` are generated from these by `RQ/analysis/run.py`. `supplementary/` copies the generated mean and CI tables.
+- The other folders in `results/analysis/` are dataset diagnostics from `datasets/scripts/`. They do not read model outputs.
+
+When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. Inference uses seed 42. The number 43 is the dataset split seed.
+
+Each milestone has a git tag and a GitHub release:
+
+| Tag | Milestone |
+|-----|-----------|
+| `dissertation` | MSc dissertation deadline, 2025-09-08 |
+| `arxiv-v1`, `emse-r0` | arXiv v1 and the initial EMSE submission (Qwen3-14B) |
+| `arxiv-v2` | arXiv v2 (Qwen3.6-27B) |
+| `arxiv-v3`, `emse-r1` | arXiv v3 and the first EMSE revision |
+| `arxiv-v1-results` | Last commit that holds the Qwen3-14B result folders |
+| `emse-r2` | Second EMSE revision. The release is a draft. Publish it at submission, then `emse-r2` becomes the latest release |
+
+To rerun the arXiv v1 analysis, follow "Two model paths" in `README.md`. Use a separate clone at tag `arxiv-v1` with its own environment. Do not run it with the `.venv` of this checkout: its editable install imports `RQ` from this checkout, so the run silently analyses the current 27B results.
+
+## Commands
+
 ```bash
-uv sync                          # deps (extras: --extra dev, --extra hpc, --extra local-gpu)
-streamlit run app.py             # result explorer
-uv run pytest __test__/ -q       # CPU-only suite (matches CI)
-python RQ/analysis/run.py --rq 1 # analysis dispatcher
+uv sync --extra dev                    # dependencies (other extras: hpc, local-gpu)
+uv run pytest __test__/ -q             # CPU-only test suite, same as CI
+uv run python RQ/analysis/run.py --all # regenerate results/analysis/
+streamlit run app.py                   # result explorer
 ```
 
-## CONVENTIONS
-- Dependency manager: `uv` (uv.lock committed). Python pinned 3.12 (`.python-version`); pyproject floor `>=3.10` — do NOT use 3.11+/3.12-only syntax (e.g. `type X = ...` statements) in shipped code.
-- Env vars: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (HuggingFace), `WANDB_API_KEY` (27B runs).
-- Wheel packages: `utils`, `visual_eval` only (hatchling).
-- CI (`.github/workflows/ci.yml`): uv venv + `.[dev]` + `pytest __test__/ -v` on push/PR to main.
-- Type checking: basedpyright must be 0 errors / 0 warnings on the `unsloth/` slice; no `cast`/`Any`/`# type: ignore` suppressions.
-- README is the public replication-package front door: paper link, authorship, Sheffield attribution, and the arXiv citation live there and must stay in sync with this file.
+## Verification
 
-## ANTI-PATTERNS (THIS REPO)
-- LoRA config is rank=32, alpha=48 (dropout 0.05 on the 27B arm).
-- RQ numbering: RQ1 concern count · RQ2 commit message · RQ3 token budget · RQ4 efficiency. Analysis entry point is `run.py`, not `main.py`.
-- `results/` and `results/analysis/` are generated output — regenerate via runs, never hand-edit.
-- 14B files (`RQ/SLM/train.py`, `infer.py`, `convert_to_gguf.py`) + 8 `scripts/hpc/stanage-slurm/*.sh` are hash-locked in `__test__/fixtures/slm/protected-files.sha256`. Keep byte-identical.
-- Multiple `.venv` dirs may exist — use the root one via `uv`.
-- `CLAUDE.md` is only a pointer to this file; do not grow a second, drifting instruction set there.
+A change is done when the check for its type passes:
+
+- Code: `uv run pytest __test__/ -q` passes. CI runs the same suite on pushes to `main` and on pull requests into `main`.
+- Analysis code, config or result paths: run `uv run python RQ/analysis/run.py --all`, then `git status`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore output that differs only in timestamps or rendering with `git restore results/analysis supplementary`.
+- Reproduction commands in `README.md`: run them as written in a fresh clone.
+
+## Rules
+
+- Do not edit `results/` or `results/analysis/` by hand. Regenerate them with the inference scripts or `run.py`, so that every number traces to code.
+- Keep `RQ/SLM/train.py`, `RQ/SLM/infer.py`, `RQ/SLM/convert_to_gguf.py` and the eight `scripts/hpc/stanage-slurm/*.sh` files byte-identical. They reproduce the arXiv v1 results, and `__test__/fixtures/slm/protected-files.sha256` fails the tests if they change.
+- Python is pinned to 3.12, but the package floor is 3.10. Do not use syntax that needs 3.11 or later, such as `type X = ...` statements.
+- `RQ/SLM/unsloth/` must have 0 errors and 0 warnings under basedpyright, without `cast`, `Any` or `# type: ignore`.
+- `README.md` is the public front door. It carries the paper link, the authors, the Sheffield attribution and the citation. Update it in the same change when results, paths or tags change.
+
+## Approval
+
+Do these steps without asking: read code, run tests and the analysis, edit code and documentation on a branch, open a pull request, and restore generated output that differs only in timestamps.
+
+Ask the author before these steps, because they change published evidence or cost money:
+
+- Merge into `main`.
+- Create, move or delete a tag or a release.
+- Replace or delete result files.
+- Run GPT inference (API cost) or a long GPU run.
+- Force-push.
+
+## Facts
+
+- RQ numbering: RQ1 concern count, RQ2 commit message, RQ3 token budget, RQ4 efficiency.
+- LoRA uses rank 32 and alpha 48. The 27B path uses dropout 0.05.
+- Concern types and default DataFrame columns are in `utils/llms/constant.py` (`COMMIT_TYPES`, `DEFAULT_DF_COLUMNS`).
+- Environment variables: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (Hugging Face), `WANDB_API_KEY` (27B training).
+- The wheel packages only `utils` and `visual_eval` (hatchling).
