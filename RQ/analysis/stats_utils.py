@@ -30,28 +30,8 @@ OUTLIER_THRESHOLD_IQR = 1.5
 # Columns that, together with the commit, identify one evaluated row
 DEFAULT_PAIR_KEY = ("context_len", "with_message")
 
-# Label space of one prediction: the seven CCS types in utils/llms/constant.py COMMIT_TYPES.
-# Every per-row Hamming loss is therefore an exact multiple of 1/N_LABELS.
+# Number of CCS types; every per-row Hamming loss is a multiple of 1/N_LABELS
 N_LABELS = 7
-
-
-def hamming_errors(hamming_loss: ArrayLike) -> np.ndarray:
-    """Recover the integer number of wrong labels behind each per-row Hamming loss.
-
-    Hamming loss is (FP + FN) / N_LABELS, stored as a float. Subtracting two such floats
-    leaves rounding error that differs with the operands, so one extra wrong label can come
-    out as 0.14285714285714285, 0.1428571428571428 or 0.1428571428571429. The Wilcoxon
-    signed-rank test ranks differences by exact equality, so those copies get different
-    ranks instead of one tied rank. Integer counts subtract exactly.
-
-    Raises ValueError when a value is not a multiple of 1/N_LABELS, which means the input
-    was not a per-row Hamming loss (for example, an average over repeated runs).
-    """
-    scaled = np.asarray(hamming_loss, dtype=float) * N_LABELS
-    errors = np.rint(scaled)
-    if not np.allclose(scaled, errors, rtol=0, atol=1e-6):
-        raise ValueError(f"Hamming loss values are not multiples of 1/{N_LABELS}")
-    return errors.astype(int)
 
 
 def commit_key(cell) -> str:
@@ -330,7 +310,8 @@ def compute_pairwise_stats(model_a: ArrayLike, model_b: ArrayLike, sig_threshold
 
     Uses Wilcoxon signed-rank test for significance and Vargha-Delaney Â₁₂ for effect size,
     following SE research best practices (Arcuri & Briand 2014). The Wilcoxon test runs on
-    integer wrong-label counts (see hamming_errors) so equal differences share one rank.
+    integer wrong-label counts, because float HL differences of the same label count can
+    differ in the last bits and would then get different ranks instead of one tied rank.
 
     Args:
         model_a: Hamming Loss values from first model
@@ -347,7 +328,9 @@ def compute_pairwise_stats(model_a: ArrayLike, model_b: ArrayLike, sig_threshold
         >>> stats = compute_pairwise_stats(model_a_hl, model_b_hl)
         >>> print(stats["p_value"])  # '$<$ 0.001'
     """
-    p_value = wilcoxon_signed_rank(hamming_errors(model_a), hamming_errors(model_b))
+    errors_a = np.rint(np.asarray(model_a) * N_LABELS)
+    errors_b = np.rint(np.asarray(model_b) * N_LABELS)
+    p_value = wilcoxon_signed_rank(errors_a, errors_b)
     effect_size = vargha_delaney_a(model_a, model_b)
 
     return {
