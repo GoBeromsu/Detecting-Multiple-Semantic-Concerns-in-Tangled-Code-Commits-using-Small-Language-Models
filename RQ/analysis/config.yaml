@@ -13,7 +13,7 @@ common:
 # Model definitions with path templates
 models:
   GPT-4.1:
-    base_path: "results/gpt-seed43/avg_result"
+    base_path: "results/gpt/avg_result"
     csv_pattern: "msg{msg}/{context}_zs.csv"
   Qwen:
     base_path: "results/Qwen3.6-27B/avg_result"
@@ -36,7 +36,7 @@ rq1:
       description: "Generates performance summary comparison across models"
       models:
         GPT-4.1:
-          csv_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          csv_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         Qwen:
           csv_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
         "Qwen (FT)":
@@ -51,7 +51,7 @@ rq1:
       description: "Generates concern count box plots by concern count and model"
       models:
         LLM:
-          csv_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          csv_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         SLM:
           csv_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
         "Fine-tuned SLM":
@@ -62,7 +62,7 @@ rq1:
       description: "Generates concern count performance comparison by model"
       models:
         GPT-4.1:
-          path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          path: "results/gpt/avg_result/msg1/12288_zs.csv"
         Qwen:
           path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
         "Qwen (FT)":
@@ -73,7 +73,7 @@ rq1:
       description: "Compares individual predictions between LLM, SLM, and Fine-tuned SLM models"
       models:
         LLM:
-          csv_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          csv_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         SLM:
           csv_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
         "Fine-tuned SLM":
@@ -84,7 +84,7 @@ rq1:
       description: "Generates pairwise p-value tables for hamming loss across models by concern count"
       models:
         LLM:
-          csv_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          csv_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         SLM:
           csv_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
         "Fine-tuned SLM":
@@ -103,8 +103,8 @@ rq2:
       description: "Analyzes the impact of commit messages on model performance"
       models:
         GPT-4.1:
-          msg0_path: "results/gpt-seed43/avg_result/msg0/12288_zs.csv"
-          msg1_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          msg0_path: "results/gpt/avg_result/msg0/12288_zs.csv"
+          msg1_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         Qwen:
           msg0_path: "results/Qwen3.6-27B/avg_result/msg0/12288_zs.csv"
           msg1_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
@@ -121,8 +121,8 @@ rq2:
       description: "Generates pairwise p-value tables for message impact (msg0 vs msg1)"
       models:
         GPT-4.1:
-          msg0_path: "results/gpt-seed43/avg_result/msg0/12288_zs.csv"
-          msg1_path: "results/gpt-seed43/avg_result/msg1/12288_zs.csv"
+          msg0_path: "results/gpt/avg_result/msg0/12288_zs.csv"
+          msg1_path: "results/gpt/avg_result/msg1/12288_zs.csv"
         Qwen:
           msg0_path: "results/Qwen3.6-27B/avg_result/msg0/12288_zs.csv"
           msg1_path: "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv"
@@ -144,7 +144,7 @@ rq3:
       context_lengths: [1024, 2048, 4096, 8192, 12288]
       models:
         GPT-4.1:
-          csv_path_pattern: "results/gpt-seed43/avg_result/msg1/{context}_zs.csv"
+          csv_path_pattern: "results/gpt/avg_result/msg1/{context}_zs.csv"
         Qwen:
           csv_path_pattern: "results/Qwen3.6-27B/avg_result/msg1/{context}_zs.csv"
         "Qwen (FT)":
@@ -160,7 +160,7 @@ rq3:
       context_lengths: [1024, 2048, 4096, 8192, 12288]
       models:
         LLM:
-          csv_path_pattern: "results/gpt-seed43/avg_result/msg1/{context}_zs.csv"
+          csv_path_pattern: "results/gpt/avg_result/msg1/{context}_zs.csv"
         SLM:
           csv_path_pattern: "results/Qwen3.6-27B/avg_result/msg1/{context}_zs.csv"
         "Fine-tuned SLM":
@@ -172,7 +172,7 @@ rq3:
       context_lengths: [1024, 2048, 4096, 8192, 12288]
       models:
         LLM:
-          csv_path_pattern: "results/gpt-seed43/avg_result/msg1/{context}_zs.csv"
+          csv_path_pattern: "results/gpt/avg_result/msg1/{context}_zs.csv"
         SLM:
           csv_path_pattern: "results/Qwen3.6-27B/avg_result/msg1/{context}_zs.csv"
         "Fine-tuned SLM":
