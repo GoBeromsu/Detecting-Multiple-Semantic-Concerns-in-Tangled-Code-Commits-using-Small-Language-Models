@@ -33,7 +33,7 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 - `results/analysis/RQ1` to `RQ4` are generated from these by `RQ/analysis/run.py`. `supplementary/` copies the generated mean and CI tables.
 - The other folders in `results/analysis/` are dataset diagnostics from `datasets/scripts/`. They do not read model outputs.
 
-When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. Inference uses seed 42. The number 43 is the dataset split seed.
+When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. Inference uses seed 42. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
 
 Each milestone has a git tag and a GitHub release:
 
@@ -62,7 +62,7 @@ streamlit run app.py                   # result explorer
 A change is done when the check for its type passes:
 
 - Code: `uv run pytest __test__/ -q` passes. CI runs the same suite on pushes to `main` and on pull requests into `main`.
-- Analysis code, config or result paths: run `uv run python RQ/analysis/run.py --all`, then `git status`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore output that differs only in timestamps or rendering with `git restore results/analysis supplementary`.
+- Analysis code, config or result paths: start from a clean `git status`, run `uv run python RQ/analysis/run.py --all`, and read the log. Every RQ must report `SUCCESS`, and no line may show `[SKIP]`, because `run.py` skips a missing script file and some scripts exit with 0 when an input is missing. Then compare the outputs with `git diff`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore only the files you checked, by path, with `git restore <file>`.
 - Reproduction commands in `README.md`: run them as written in a fresh clone.
 
 ## Rules
@@ -70,7 +70,7 @@ A change is done when the check for its type passes:
 - Do not edit `results/` or `results/analysis/` by hand. Regenerate them with the inference scripts or `run.py`, so that every number traces to code.
 - Keep `RQ/SLM/train.py`, `RQ/SLM/infer.py`, `RQ/SLM/convert_to_gguf.py` and the eight `scripts/hpc/stanage-slurm/*.sh` files byte-identical. They reproduce the arXiv v1 results, and `__test__/fixtures/slm/protected-files.sha256` fails the tests if they change.
 - Python is pinned to 3.12, but the package floor is 3.10. Do not use syntax that needs 3.11 or later, such as `type X = ...` statements.
-- `RQ/SLM/unsloth/` must have 0 errors and 0 warnings under basedpyright, without `cast`, `Any` or `# type: ignore`.
+- `RQ/SLM/unsloth/` must have 0 errors and 0 warnings under basedpyright, without `Any` or `# type: ignore`. Use `cast` only after a runtime check that proves the type, as `_memory_worker.py` does.
 - `README.md` is the public front door. It carries the paper link, the authors, the Sheffield attribution and the citation. Update it in the same change when results, paths or tags change.
 
 ## Approval
@@ -82,6 +82,7 @@ Ask the author before these steps, because they change published evidence or cos
 - Merge into `main`.
 - Create, move or delete a tag or a release.
 - Replace or delete result files.
+- Publish the dataset with `datasets/scripts/upload_to_huggingface.py`. It overwrites the public dataset and deletes remote files that are no longer local. Run it with `--dry-run` first and show the author the result.
 - Run GPT inference (API cost) or a long GPU run.
 - Force-push.
 

@@ -29,7 +29,7 @@ One exception: `RQ2/msg_impact_analysis.py` has its own default paths in `build_
 | RQ3 | Robustness to the token budget | `hamming_loss` by `context_len` |
 | RQ4 | Inference efficiency | `inference_time` by count, tokens and message |
 
-Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py` (Wilcoxon and Mann-Whitney tests), `summary_ci.py` (commit-level 95% CI for the manuscript tables).
+Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py` (paired Wilcoxon signed-rank test and Vargha-Delaney Â12 effect size), `summary_ci.py` (commit-level 95% CI for the manuscript tables).
 
 `data_aggregation/aggregate_experiments.py --model <folder>` builds `avg_result/` from the run folders of one model. It concatenates the repeats. It does not average them. `data_aggregation/average_experiments.py` is an older script for per-run JSON summaries, and the current runs do not have those summaries.
 

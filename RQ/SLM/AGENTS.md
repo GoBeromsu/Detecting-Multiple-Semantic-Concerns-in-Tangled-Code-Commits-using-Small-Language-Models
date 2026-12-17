@@ -11,7 +11,8 @@ This folder holds two separate fine-tuning paths. They share no configs and do n
 
 ## Qwen3.6-27B path (current manuscript, `unsloth/`)
 
-- Run the modules with `python -m RQ.SLM.unsloth.{train,infer,memory}`. `unsloth/RUNBOOK.md` gives the full procedure.
+- Run the modules with `python -m RQ.SLM.unsloth.{train,infer,memory}`. `unsloth/RUNBOOK.md` gives the host setup and training procedure.
+- For the inference that the paper reports, follow "Corrected paper sweep (R2)" in `README.md`, not section 12 of the runbook. The paper uses `--paper` (six conditions). The runbook describes the default sweep of ten conditions, and its retry advice does not apply to the paper runs: each LoRA repeat keeps its 12 rejected outputs in `failures.jsonl`, with no retry.
 - `unsloth/configs/qwen3_6_27b.yml` is the only training config. Host facts are in `configs/hosts/blackwell-rtx-pro-6000.yml`.
 - Training uses Unsloth. Evaluation uses Transformers with PEFT. The adapter stays unmerged, and there is no GGUF file.
 - The path targets one local Blackwell workstation GPU. Stanage cannot run it.
@@ -36,7 +37,8 @@ The code enforces these. Do not weaken them, because the reported results depend
 - The training set keeps all 1,400 rows. No row exceeds 16,384 tokens under the Qwen3.6-27B tokenizer, so the exclusion list is empty. Any other row count at 16,384 is an error.
 - Supervision covers only the response: the JSON object and EOS. The manifest records `objective: response_only_json_eos`.
 - The pad token must exist and differ from EOS. Otherwise the run fails. There is no fallback that pads with EOS.
-- BF16 throughout. Rank 32, alpha 48, dropout 0.05, 12 target modules. `mtp` and `visual` modules are excluded.
+- The base model loads in BF16. LoRA master weights and normalization weights stay in FP32, which is the intended mixed precision of Unsloth and PEFT. The precision checks accept BF16 and FP32 and reject FP16, because FP16 trains without errors and degrades silently.
+- Rank 32, alpha 48, dropout 0.05, 12 target modules. `mtp` and `visual` modules are excluded.
 - `autocast_adapter_dtype=False`. TRL 0.20 with a real Hugging Face `Dataset` and `SFTConfig(max_length, dataset_text_field, packing=False)`.
 - Outlines 1.3.2 API: `from_transformers`, `Generator` and `JsonSchema`. Not `JSONLogitsProcessor`.
 - The memory ladder is exactly `(2048, 4096, 8192, 12288, 16384)`. `approved_16384` is recorded only when every length passes and the preflight hashes match.
@@ -46,7 +48,7 @@ The code enforces these. Do not weaken them, because the reported results depend
 
 The CPU parts (config, preflight, data, adapter, results, orchestration) are covered by `__test__/unsloth/`. Training and the paper inference sweep ran on the Blackwell host. The sweep produced three repeated runs each under `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/`, aggregated into `avg_result/`. Each LoRA run records `adapter_sha256` and `config_sha256` in `run_identity.json`. Inference uses seed 42 plus the row index.
 
-Every new training run still needs the memory gate. Training does not start until `memory.py` has recorded `approved_16384` with config, host and measurement hashes that still match the files on disk. On a machine without the GPU, `outputs/unsloth/` holds only empty scaffolding, because the adapters live on the GPU host.
+Every new full training run still needs the memory gate. `--smoke` and `--inspect-template` runs skip it. A full run does not start until `memory.py` has recorded `approved_16384` with config, host and measurement hashes that still match the files on disk. On a machine without the GPU, `outputs/unsloth/` holds only empty scaffolding, because the adapters live on the GPU host.
 
 ### Keep these choices
 
