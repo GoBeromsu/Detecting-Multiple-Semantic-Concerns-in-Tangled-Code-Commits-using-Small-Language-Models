@@ -17,7 +17,7 @@ The other scripts (`analyze_*`, `concern_token_boxplot`, `audit_combination_cove
 
 ## Invariants
 
-The scripts set these values, and Stage 3 or the tests check them.
+`SEED=43`, `MAX_TOKENS=12288` and `PINNED_TRAIN_REPO` are settings in `generate_repo_tangled.py`. Nothing checks them afterwards. Stage 3 or the tests check the other properties.
 
 - `SEED=43`, `MAX_TOKENS=12288`, seven types, concern counts 1 to 5.
 - Train: 1,400 rows (280 per count, 21 repositories). Test: 350 rows (70 per count, 15 repositories). The 80/20 ratio holds for rows, not for repositories.
