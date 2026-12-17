@@ -15,7 +15,7 @@ This folder holds two separate fine-tuning paths. They share no configs and do n
 - For the inference that the paper reports, follow "Corrected paper sweep (R2)" in `README.md`, not section 12 of the runbook. The paper uses `--paper` (six conditions). The runbook describes the default sweep of ten conditions, and its retry advice does not apply to the paper runs: each LoRA repeat keeps its 12 rejected outputs in `failures.jsonl`, with no retry.
 - `unsloth/configs/qwen3_6_27b.yml` is the only training config. Host facts are in `configs/hosts/blackwell-rtx-pro-6000.yml`.
 - Training uses Unsloth. Evaluation uses Transformers with PEFT. The adapter stays unmerged, and there is no GGUF file.
-- Training ran on one local NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition GPU. `configs/hosts/blackwell-rtx-pro-6000.yml` records that host, and `preflight.py` checks its hostname before training. The R2 paper inference ran on an RTX PRO 6000 Blackwell Server Edition GPU, and inference has no hostname check. Do not pool latencies from the two hosts. Stanage cannot run this path.
+- Training ran on one local NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition GPU. `configs/hosts/blackwell-rtx-pro-6000.yml` records that host, and `preflight.py` checks the hostname recorded in the probe JSON before training. The R2 paper inference ran on an RTX PRO 6000 Blackwell Server Edition GPU, and inference has no hostname check. Do not pool latencies from the two hosts. Stanage cannot run this path.
 
 | Module | Role |
 |--------|------|
@@ -46,7 +46,7 @@ The code enforces these. Do not weaken them, because the reported results depend
 
 ### Status
 
-The CPU parts (config, preflight, data, adapter, results, orchestration) are covered by `__test__/unsloth/`. Training and the paper inference sweep ran on the Blackwell host. The sweep produced three repeated runs each under `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/`, aggregated into `avg_result/`. Each LoRA run records `adapter_sha256` and `config_sha256` in `run_identity.json`. Inference uses seed 42 plus the row index.
+The CPU parts (config, preflight, data, adapter, results, orchestration) are covered by `__test__/unsloth/`. Training ran on the Max-Q Workstation host, and the R2 paper inference sweep ran on the Server Edition host. The sweep produced three repeated runs each under `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/`, aggregated into `avg_result/`. Each LoRA run records `adapter_sha256` and `config_sha256` in `run_identity.json`. Inference uses seed 42 plus the row index.
 
 A full training run uploads its adapter to Hugging Face when it finishes, so ask the author before you start one.
 

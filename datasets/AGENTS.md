@@ -7,7 +7,7 @@ These scripts build the multi-concern commit dataset. Run the stages in order. E
 | 1 | `scripts/build_repo_pool.py` | `data/CCS Dataset.csv` -> `data/repo_grouped_pool.csv` |
 | 2 | `scripts/generate_repo_tangled.py` | pool -> `data/tangled_ccs_dataset_{train,test}.csv` and `data/repo_split.json` |
 | 3 | `scripts/validate_repo_dataset.py` | all of the above -> PASS or FAIL report and distribution charts |
-| Upload | `scripts/upload_to_huggingface.py` | data, scripts and dataset card -> Hugging Face dataset. Also deletes a fixed list of obsolete remote files (three old scripts and `dataset_info.yaml`). Ask the author first and run `--dry-run` before a real upload. The token comes from `HUGGINGFACE_HUB_TOKEN`, `HF_TOKEN` or `HUGGINGFACE_TOKEN` |
+| Upload | `scripts/upload_to_huggingface.py` | data, scripts and dataset card -> Hugging Face dataset. Also deletes a fixed list of obsolete remote files (three old scripts and `dataset_info.yaml`). Ask the author first and run `--dry-run` before a real upload. The token comes from a positional argument, then `HUGGINGFACE_HUB_TOKEN`, `HF_TOKEN` or `HUGGINGFACE_TOKEN`, then cached credentials |
 
 - Stage 1 maps the taxonomy to seven types (style and perf become refactor, chore is dropped). It keeps commits of at most 12,288 tokens (`cl100k_base`) and repositories with at least five types.
 - Stage 2 tangles commits only within one repository, so that coding style cannot leak across repositories. Commit selection is seeded (`SEED=43`) and reuse-weighted. The 80/20 repository-disjoint split is a deterministic greedy assignment and uses no seed.
@@ -17,7 +17,7 @@ The other scripts (`analyze_*`, `concern_token_boxplot`, `audit_combination_cove
 
 ## Invariants
 
-The scripts assert these and fail loudly if they break.
+The scripts set these values, and Stage 3 or the tests check them.
 
 - `SEED=43`, `MAX_TOKENS=12288`, seven types, concern counts 1 to 5.
 - Train: 1,400 rows (280 per count, 21 repositories). Test: 350 rows (70 per count, 15 repositories). The 80/20 ratio holds for rows, not for repositories.
@@ -33,4 +33,4 @@ The scripts assert these and fail loudly if they break.
 ## Rules
 
 - Do not edit `data/*.csv` by hand. Regenerate them with the stage that owns them, so that the dataset stays reproducible from the seed.
-- Do not add quality filters beyond the token budget. The design keeps every commit within the budget.
+- Do not add quality filters beyond the token budget and the repository eligibility rule. The paper describes only these two filters.

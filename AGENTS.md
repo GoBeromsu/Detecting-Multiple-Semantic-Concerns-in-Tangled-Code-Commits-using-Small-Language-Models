@@ -36,7 +36,7 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 
 When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. GPT inference uses seed 42. Qwen inference uses seed 42 plus the row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
 
-Each milestone has a git tag and a GitHub release:
+Each milestone has a git tag and a GitHub release. Two exceptions: `arxiv-v1-results` is a tag without a release, and `emse-r2` exists only as a draft release until submission.
 
 | Tag | Milestone |
 |-----|-----------|
@@ -63,7 +63,7 @@ streamlit run app.py                   # Streamlit evaluation app
 A change is done when the check for its type passes:
 
 - Code: `uv run pytest __test__/ -q` passes. CI runs the same suite on pushes to `main` and on pull requests into `main`.
-- Analysis code, config or result paths: start from a clean `git status`, run `uv run python RQ/analysis/run.py --all`, and read the log. A script that cannot find an input prints a warning, writes nothing and still reports `SUCCESS`, so an old output file can survive and look current. To prevent that, delete the outputs first: `rm -rf results/analysis/RQ1 results/analysis/RQ2 results/analysis/RQ3 results/analysis/RQ4`. Then run the analysis. Every RQ must report `SUCCESS`, and the log must have no `[SKIP]` line and no warning about a missing file, column or data. `git status --short results/analysis` must show no deleted file, because a deleted file means a script did not write its output. When run folders or result paths change, rebuild `avg_result/` with `data_aggregation/aggregate_experiments.py` before the analysis. Then compare the outputs with `git diff`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore only the files you checked, by path, with `git restore <file>`. Check that each `supplementary/` file is still byte-identical to its source with `cmp`.
+- Analysis code, config or result paths: start from a clean `git status`, run `uv run python RQ/analysis/run.py --all`, and read the log. A script that cannot find an input prints a warning, writes nothing and still reports `SUCCESS`, so an old output file can survive and look current. To prevent that, delete the outputs first: `rm -rf results/analysis/RQ1 results/analysis/RQ2 results/analysis/RQ3 results/analysis/RQ4`. Then run the analysis. Every RQ must report `SUCCESS`, and the log must have no `[SKIP]` line and no warning about a missing file, column or data. `git status --short results/analysis` must show no deleted file, because a deleted file means a script did not write its output. When run folders or result paths change, rebuild the aggregates before the analysis. For each model folder, delete `results/<model>/avg_result/` and run `uv run python RQ/analysis/data_aggregation/aggregate_experiments.py --model <model>`. The aggregator prints an error, skips the model and still ends with "Aggregation completed!" when an input fails, so its log must have no error line. Each model must have three run folders, and `avg_result/` must again hold every condition that the paper uses (five budgets with the message and 12288 without). An unchanged run set rebuilds byte-identical aggregates. Then compare the outputs with `git diff`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore only the files you checked, by path, with `git restore <file>`. Check that each `supplementary/` file is still byte-identical to its source with `cmp`.
 - Reproduction commands in `README.md`: run the analysis commands as written in a fresh clone. Training, inference and upload commands need approval first (see Approval).
 
 ## Rules
@@ -76,15 +76,15 @@ A change is done when the check for its type passes:
 
 ## Approval
 
-Do these steps without asking: read code, run tests and the analysis, edit code and documentation on a branch, open a pull request, and restore generated files that you checked differ only in timestamps or PNG rendering.
+Do these steps without asking: read code, run tests and the analysis, edit code and documentation on a branch, open a pull request, and restore generated files that you checked differ only in timestamps or PNG rendering. The verification steps above may delete and regenerate the derived folders `results/analysis/RQ1` to `RQ4` and `results/<model>/avg_result/` in a checkout with no other uncommitted change. They never delete the timestamped run folders or `failures.jsonl`, because those are the raw evidence and cannot be regenerated without a new run.
 
 Ask the author before these steps, because they change published evidence or cost money:
 
 - Merge into `main`.
 - Create, move or delete a tag or a release.
-- Replace or delete result files.
+- Commit a change to any file under `results/` or `supplementary/`, or delete a run folder.
 - Publish anything to Hugging Face. `datasets/scripts/upload_to_huggingface.py` overwrites the public dataset files and deletes a fixed list of obsolete remote files. Run it with `--dry-run` first and show the author the result. A full 27B training run uploads its adapter when it finishes, even with `--max-steps`. The 14B `train.py` and `convert_to_gguf.py` also upload.
-- Run GPT inference (API cost) or any GPU training or inference run.
+- Run GPT inference (API cost) or any command that allocates GPU memory. This includes memory qualification, template inspection, smoke training and the inference canary, and it overrides the runbook where `RQ/SLM/unsloth/RUNBOOK.md` lets an agent run those steps alone.
 - Force-push.
 
 ## Facts
@@ -92,5 +92,5 @@ Ask the author before these steps, because they change published evidence or cos
 - RQ numbering: RQ1 concern count, RQ2 commit message, RQ3 token budget, RQ4 efficiency.
 - LoRA uses rank 32 and alpha 48. The 27B path uses dropout 0.05.
 - Concern types and default DataFrame columns are in `utils/llms/constant.py` (`COMMIT_TYPES`, `DEFAULT_DF_COLUMNS`).
-- Environment variables: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (Hugging Face), `WANDB_API_KEY` (27B training).
+- Environment variables: `OPENAI_API_KEY` (GPT inference), `HF_HUB_TOKEN` (Hugging Face, model tooling; the dataset uploader reads other names, see `datasets/AGENTS.md`), `WANDB_API_KEY` (27B training).
 - The wheel packages only `utils` and `visual_eval` (hatchling).
