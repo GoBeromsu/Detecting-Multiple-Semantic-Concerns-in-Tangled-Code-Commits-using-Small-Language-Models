@@ -30,6 +30,9 @@ OUTLIER_THRESHOLD_IQR = 1.5
 # Columns that, together with the commit, identify one evaluated row
 DEFAULT_PAIR_KEY = ("context_len", "with_message")
 
+# Number of CCS types; every per-row Hamming loss is a multiple of 1/N_LABELS
+N_LABELS = 7
+
 
 def commit_key(cell) -> str:
     """Normalize a `shas` cell into a key that is stable across both result pipelines.
@@ -306,7 +309,9 @@ def compute_pairwise_stats(model_a: ArrayLike, model_b: ArrayLike, sig_threshold
     Compute pairwise statistics with LaTeX-formatted values.
 
     Uses Wilcoxon signed-rank test for significance and Vargha-Delaney Â₁₂ for effect size,
-    following SE research best practices (Arcuri & Briand 2014).
+    following SE research best practices (Arcuri & Briand 2014). The Wilcoxon test runs on
+    integer wrong-label counts, because float HL differences of the same label count can
+    differ in the last bits and would then get different ranks instead of one tied rank.
 
     Args:
         model_a: Hamming Loss values from first model
@@ -323,7 +328,9 @@ def compute_pairwise_stats(model_a: ArrayLike, model_b: ArrayLike, sig_threshold
         >>> stats = compute_pairwise_stats(model_a_hl, model_b_hl)
         >>> print(stats["p_value"])  # '$<$ 0.001'
     """
-    p_value = wilcoxon_signed_rank(model_a, model_b)
+    errors_a = np.rint(np.asarray(model_a) * N_LABELS)
+    errors_b = np.rint(np.asarray(model_b) * N_LABELS)
+    p_value = wilcoxon_signed_rank(errors_a, errors_b)
     effect_size = vargha_delaney_a(model_a, model_b)
 
     return {
