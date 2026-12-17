@@ -15,11 +15,11 @@ This folder holds two separate fine-tuning paths. They share no configs and do n
 - For the inference that the paper reports, follow "Corrected paper sweep (R2)" in `README.md`, not section 12 of the runbook. The paper uses `--paper` (six conditions). The runbook describes the default sweep of ten conditions, and its retry advice does not apply to the paper runs: each LoRA repeat keeps its 12 rejected outputs in `failures.jsonl`, with no retry.
 - `unsloth/configs/qwen3_6_27b.yml` is the only training config. Host facts are in `configs/hosts/blackwell-rtx-pro-6000.yml`.
 - Training uses Unsloth. Evaluation uses Transformers with PEFT. The adapter stays unmerged, and there is no GGUF file.
-- The path targets one local Blackwell workstation GPU. Stanage cannot run it.
+- Training ran on one local NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition GPU. `configs/hosts/blackwell-rtx-pro-6000.yml` records that host, and `preflight.py` checks its hostname before training. The R2 paper inference ran on an RTX PRO 6000 Blackwell Server Edition GPU, and inference has no hostname check. Do not pool latencies from the two hosts. Stanage cannot run this path.
 
 | Module | Role |
 |--------|------|
-| `config.py` | Loads and validates the config and host profile. Rejects non-BF16, quantization, flash attention, left padding and packing |
+| `config.py` | Loads and validates the config and host profile. Rejects non-BF16, quantization, `flash_attention_2`, left padding and packing |
 | `data.py` | Loads splits, validates rows, renders chats, computes canonical hashes |
 | `runtime.py` | Lazy Unsloth and TRL constructors, response-only mask |
 | `probe.py` | Captures host facts read-only into the probe JSON that `preflight.py` reads |
@@ -36,7 +36,7 @@ The code enforces these. Do not weaken them, because the reported results depend
 
 - The training set keeps all 1,400 rows. No row exceeds 16,384 tokens under the Qwen3.6-27B tokenizer, so the exclusion list is empty. Any other row count at 16,384 is an error.
 - Supervision covers only the response: the JSON object and EOS. The manifest records `objective: response_only_json_eos`.
-- The pad token must exist and differ from EOS. Otherwise the run fails. There is no fallback that pads with EOS.
+- The pad token must exist and differ from EOS. Generation fails otherwise. There is no fallback that pads with EOS.
 - The base model loads in BF16. LoRA master weights and normalization weights stay in FP32, which is the intended mixed precision of Unsloth and PEFT. The precision checks accept BF16 and FP32 and reject FP16, because FP16 trains without errors and degrades silently.
 - Rank 32, alpha 48, dropout 0.05, 12 target modules. `mtp` and `visual` modules are excluded.
 - `autocast_adapter_dtype=False`. TRL 0.20 with a real Hugging Face `Dataset` and `SFTConfig(max_length, dataset_text_field, packing=False)`.
@@ -47,6 +47,8 @@ The code enforces these. Do not weaken them, because the reported results depend
 ### Status
 
 The CPU parts (config, preflight, data, adapter, results, orchestration) are covered by `__test__/unsloth/`. Training and the paper inference sweep ran on the Blackwell host. The sweep produced three repeated runs each under `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/`, aggregated into `avg_result/`. Each LoRA run records `adapter_sha256` and `config_sha256` in `run_identity.json`. Inference uses seed 42 plus the row index.
+
+A full training run uploads its adapter to Hugging Face when it finishes, so ask the author before you start one.
 
 Every new full training run still needs the memory gate. `--smoke` and `--inspect-template` runs skip it. A full run does not start until `memory.py` has recorded `approved_16384` with config, host and measurement hashes that still match the files on disk. On a machine without the GPU, `outputs/unsloth/` holds only empty scaffolding, because the adapters live on the GPU host.
 

@@ -7,7 +7,7 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 ## Layout
 
 ```
-├── app.py                     # Streamlit explorer (uses visual_eval/)
+├── app.py                     # Streamlit app that runs and inspects evaluations (uses visual_eval/)
 ├── RQ/
 │   ├── GPT/infer.py           # GPT-4.1 zero-shot inference -> results/gpt/
 │   ├── SLM/                   # two model paths, see RQ/SLM/AGENTS.md
@@ -30,10 +30,11 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 `results/` holds only the results that the current manuscript reports:
 
 - `results/gpt/`, `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/` hold three repeated runs per model and their `avg_result/` aggregates.
-- `results/analysis/RQ1` to `RQ4` are generated from these by `RQ/analysis/run.py`. `supplementary/` copies the generated mean and CI tables.
+- `results/analysis/RQ1` to `RQ4` are generated from these by `RQ/analysis/run.py`.
+- `supplementary/` holds seven tables copied by hand from `results/analysis/RQ1` to `RQ3`. No script writes them, so copy them again whenever their sources change. Each file must stay byte-identical to its source (for example, `supplementary/performance_summary.csv` and `results/analysis/RQ1/pf_summary/performance_summary.csv`).
 - The other folders in `results/analysis/` are dataset diagnostics from `datasets/scripts/`. They do not read model outputs.
 
-When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. Inference uses seed 42. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
+When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. GPT inference uses seed 42. Qwen inference uses seed 42 plus the row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
 
 Each milestone has a git tag and a GitHub release:
 
@@ -44,7 +45,7 @@ Each milestone has a git tag and a GitHub release:
 | `arxiv-v2` | arXiv v2 (Qwen3.6-27B) |
 | `arxiv-v3`, `emse-r1` | arXiv v3 and the first EMSE revision |
 | `arxiv-v1-results` | Last commit that holds the Qwen3-14B result folders |
-| `emse-r2` | Second EMSE revision. The release is a draft. Publish it at submission, then `emse-r2` becomes the latest release |
+| `emse-r2` | Second EMSE revision. The release is a draft, and GitHub creates the tag when the draft is published at submission |
 
 To rerun the arXiv v1 analysis, follow "Two model paths" in `README.md`. Use a separate clone at tag `arxiv-v1` with its own environment. Do not run it with the `.venv` of this checkout: its editable install imports `RQ` from this checkout, so the run silently analyses the current 27B results.
 
@@ -54,7 +55,7 @@ To rerun the arXiv v1 analysis, follow "Two model paths" in `README.md`. Use a s
 uv sync --extra dev                    # dependencies (other extras: hpc, local-gpu)
 uv run pytest __test__/ -q             # CPU-only test suite, same as CI
 uv run python RQ/analysis/run.py --all # regenerate results/analysis/
-streamlit run app.py                   # result explorer
+streamlit run app.py                   # Streamlit evaluation app
 ```
 
 ## Verification
@@ -62,8 +63,8 @@ streamlit run app.py                   # result explorer
 A change is done when the check for its type passes:
 
 - Code: `uv run pytest __test__/ -q` passes. CI runs the same suite on pushes to `main` and on pull requests into `main`.
-- Analysis code, config or result paths: start from a clean `git status`, run `uv run python RQ/analysis/run.py --all`, and read the log. Every RQ must report `SUCCESS`, and no line may show `[SKIP]`, because `run.py` skips a missing script file and some scripts exit with 0 when an input is missing. Then compare the outputs with `git diff`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore only the files you checked, by path, with `git restore <file>`.
-- Reproduction commands in `README.md`: run them as written in a fresh clone.
+- Analysis code, config or result paths: start from a clean `git status`, run `uv run python RQ/analysis/run.py --all`, and read the log. A script that cannot find an input prints a warning, writes nothing and still reports `SUCCESS`, so an old output file can survive and look current. To prevent that, delete the outputs first: `rm -rf results/analysis/RQ1 results/analysis/RQ2 results/analysis/RQ3 results/analysis/RQ4`. Then run the analysis. Every RQ must report `SUCCESS`, and the log must have no `[SKIP]` line and no warning about a missing file, column or data. `git status --short results/analysis` must show no deleted file, because a deleted file means a script did not write its output. When run folders or result paths change, rebuild `avg_result/` with `data_aggregation/aggregate_experiments.py` before the analysis. Then compare the outputs with `git diff`. CSV files must be byte-identical. JSON files must be identical except for timestamp fields. PNG files can differ in bytes between machines, so compare a PNG against a run of `main` on the same machine before you treat it as a change. Restore only the files you checked, by path, with `git restore <file>`. Check that each `supplementary/` file is still byte-identical to its source with `cmp`.
+- Reproduction commands in `README.md`: run the analysis commands as written in a fresh clone. Training, inference and upload commands need approval first (see Approval).
 
 ## Rules
 
@@ -75,15 +76,15 @@ A change is done when the check for its type passes:
 
 ## Approval
 
-Do these steps without asking: read code, run tests and the analysis, edit code and documentation on a branch, open a pull request, and restore generated output that differs only in timestamps.
+Do these steps without asking: read code, run tests and the analysis, edit code and documentation on a branch, open a pull request, and restore generated files that you checked differ only in timestamps or PNG rendering.
 
 Ask the author before these steps, because they change published evidence or cost money:
 
 - Merge into `main`.
 - Create, move or delete a tag or a release.
 - Replace or delete result files.
-- Publish the dataset with `datasets/scripts/upload_to_huggingface.py`. It overwrites the public dataset and deletes remote files that are no longer local. Run it with `--dry-run` first and show the author the result.
-- Run GPT inference (API cost) or a long GPU run.
+- Publish anything to Hugging Face. `datasets/scripts/upload_to_huggingface.py` overwrites the public dataset files and deletes a fixed list of obsolete remote files. Run it with `--dry-run` first and show the author the result. A full 27B training run uploads its adapter when it finishes, even with `--max-steps`. The 14B `train.py` and `convert_to_gguf.py` also upload.
+- Run GPT inference (API cost) or any GPU training or inference run.
 - Force-push.
 
 ## Facts
