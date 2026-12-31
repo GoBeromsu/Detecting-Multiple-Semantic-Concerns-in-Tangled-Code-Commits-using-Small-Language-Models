@@ -53,6 +53,7 @@ class VerifyOptions:
 @runtime_checkable
 class ParsedArguments(Protocol):
     config: Path
+    seed: int
     adapter: Path | None
     base: bool
     data_source: DatasetSource
@@ -73,6 +74,7 @@ def _parser() -> argparse.ArgumentParser:
         help="evaluate the unadapted base model; mutually exclusive with --adapter",
     )
     _ = parser.add_argument("--data-source", "--data", choices=("local", "hub"), default="local")
+    _ = parser.add_argument("--seed", type=int, default=42, help="Base seed added to each zero-based row index (default: 42)")
     _ = parser.add_argument("--paper", action="store_true", help="Run all message-on budgets and only 12288 without a message")
     _ = parser.add_argument("--resume", action="store_true")
     _ = parser.add_argument("--run-directory", type=Path)
@@ -99,6 +101,8 @@ def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions |
         raise InferenceRunError("exactly one of --adapter or --base is required unless --verify-only is used")
     if parsed.resume and parsed.run_directory is None:
         parser.error("--resume requires --run-directory")
+    if not 0 <= parsed.seed < 2**63:
+        parser.error("--seed must be between 0 and 2**63 - 1")
     return EvaluationOptions(
         config_path=parsed.config,
         adapter_path=parsed.adapter,
@@ -106,7 +110,7 @@ def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions |
         data_dir=LOCAL_DATA_DIR,
         contexts=tuple(CONTEXT_SWEEP),
         message_conditions=MESSAGE_CONDITIONS,
-        seed=42,
+        seed=parsed.seed,
         temperature=0.3,
         max_new_tokens=MAX_NEW_TOKENS,
         limit=None,

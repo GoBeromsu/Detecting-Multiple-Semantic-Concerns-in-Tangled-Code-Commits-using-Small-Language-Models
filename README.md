@@ -70,6 +70,8 @@ The package runners generated the CSVs. The interrupted GPT sweep `2026121605244
 
 **Coverage exception:** `--paper --verify-only` succeeds for the three base runs but fails for all three LoRA runs. Each LoRA repeat has 2,088 scored responses and 12 rejected duplicate-label outputs retained in `failures.jsonl`. They are missing predictions, not latency outliers. No repair, imputation or selective retry was used. This is an available-case analysis, not a complete-case certification under the full runbook. Synthetic observations reuse source commits, so pooled row-level tests should not be treated as independent evidence. The same 12 row-condition pairs (seven test rows) fail in every repeat, so missingness may be systematic. At 12,288 with messages the table covers 350 GPT and base rows each versus 348 LoRA rows per repeat. Timing is descriptive and sensitive to warm-up.
 
+[Three-seed sensitivity results](replication/seed-sensitivity/) report a separate Qwen3.6-27B experiment on one Max-Q GPU, with a fresh run at seed 42 and runs at 1,000,042 and 2,000,042 for each model. The R2 summaries below use the original fixed-seed repeats.
+
 Regenerate from the three retained run directories per active model, with no other timestamp directories or stale aggregates. Keep the `results/analysis/RQ1` through `RQ4` output directories clean before regenerating. The aggregation command concatenates repeats; it does not average them.
 
 ```bash

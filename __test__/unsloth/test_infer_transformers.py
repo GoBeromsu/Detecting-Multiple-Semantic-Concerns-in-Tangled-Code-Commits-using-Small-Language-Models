@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
@@ -160,6 +161,29 @@ def test_parse_command_when_defaults_are_used_keeps_default_config_and_full_cont
     assert command.contexts == (12288, 8192, 4096, 2048, 1024)
     assert command.message_conditions == (False, True)
     assert command.max_new_tokens == 128
+    assert command.seed == 42
+
+
+@pytest.mark.parametrize("seed", [1_000_042, 2_000_042])
+def test_seed_applies_to_each_row_and_must_match_on_resume(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, seed: int
+) -> None:
+    command = parse_command(("--base", "--seed", str(seed)))
+    assert isinstance(command, EvaluationOptions)
+    backend = FakeBackend()
+    _patch_runtime(monkeypatch, backend)
+    options = replace(_options(tmp_path, base=True, limit=2), seed=command.seed)
+    run = run_evaluation(options).run_directory
+    assert backend.calls == [seed, seed, seed + 1, seed, seed + 1]
+    assert json.loads((run / "run_identity.json").read_text())["seed"] == seed
+    with pytest.raises(InferenceRunError, match="resume inputs"):
+        run_evaluation(replace(options, seed=42, resume=True, run_directory=run))
+
+
+@pytest.mark.parametrize("value", ["abc", "1.5", "-1", str(2**63)])
+def test_invalid_seed_is_rejected(value: str) -> None:
+    with pytest.raises(SystemExit):
+        parse_command(("--base", "--seed", value))
 
 
 def test_run_evaluation_when_limited_loads_model_once_and_preserves_path_order(
