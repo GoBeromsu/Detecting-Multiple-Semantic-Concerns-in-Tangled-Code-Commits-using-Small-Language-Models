@@ -98,9 +98,7 @@ python -m RQ.SLM.unsloth.infer --help | grep -- --base
 # must print — proves the host checkout carries §12's two-arm CLI, not an older single-arm one
 ```
 
-Credentials — **`train.py` reads `os.environ` directly and never calls `load_dotenv()`**
-(unlike the legacy `RQ/SLM/train.py`). A `.env` file alone is **not** enough; the values must be
-in the environment of the shell that launches training:
+Training reads credentials from the environment of the launching shell.
 
 ```bash
 read -rs HF_HUB_TOKEN && export HF_HUB_TOKEN     # no file written, no shell history
