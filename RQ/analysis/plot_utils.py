@@ -9,7 +9,6 @@ Provides consistent styling across all visualization scripts:
 - setup_plot_style: Matplotlib rcParams setup
 """
 
-import matplotlib.pyplot as plt
 from typing import Optional
 
 # Human‑readable display names for model labels in figures
@@ -119,6 +118,8 @@ def boxplot_style(
 
 def setup_plot_style():
     """Setup consistent matplotlib plot styling for all RQ visualizations."""
+    import matplotlib.pyplot as plt
+
     plt.style.use("default")
     plt.rcParams.update(
         {

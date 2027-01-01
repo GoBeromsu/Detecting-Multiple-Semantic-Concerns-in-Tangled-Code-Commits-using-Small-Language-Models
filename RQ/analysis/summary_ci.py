@@ -14,12 +14,11 @@ Run through the per-RQ wrappers registered in config.yaml, e.g.
 from pathlib import Path
 
 import pandas as pd
-import yaml
 
-from . import ANALYSIS_OUTPUT_BASE, CONFIG_PATH, PROJECT_ROOT
+from . import ANALYSIS_OUTPUT_BASE, CONFIG, PROJECT_ROOT, csv_path
 from .stats_utils import mean_ci
 
-MODELS = ["GPT-4.1", "Qwen", "QwenFT"]
+MODELS = tuple(CONFIG["models"])
 OUTPUTS = {
     "rq1": ("RQ1", "pf_summary", "performance_summary_ci_latex.csv"),
     "rq2": ("RQ2", "pf_msg_impact", "msg_impact_summary_ci_latex.csv"),
@@ -27,15 +26,19 @@ OUTPUTS = {
 }
 
 
-def load_config() -> dict:
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+def load_results(model: str, msg: int, context: int) -> pd.DataFrame:
+    return pd.read_csv(PROJECT_ROOT / csv_path(model, msg, context))
 
 
-def load_results(config: dict, model: str, msg: int, context: int) -> pd.DataFrame:
-    spec = config["models"][model]
-    path = PROJECT_ROOT / spec["base_path"] / spec["csv_pattern"].format(msg=msg, context=context)
-    return pd.read_csv(path)
+def loss_range(group: str, df: pd.DataFrame) -> dict:
+    """The manuscript's avg/min/max rows use all available scored predictions."""
+    loss = df["hamming_loss"]
+    return {
+        "group_key": group,
+        "avg": round(float(loss.mean()), 2),
+        "min": round(float(loss.min()), 2),
+        "max": round(float(loss.max()), 2),
+    }
 
 
 def format_row(stats: dict) -> dict:
@@ -55,19 +58,19 @@ def build_rows(rq: str, config: dict) -> list:
     rows = []
     if rq == "rq1":
         for model in MODELS:
-            df = load_results(config, model, 1, default_context)
+            df = load_results(model, 1, default_context)
             for n in [1, 2, 3, 4, 5, "All"]:
                 sub = df if n == "All" else df[df["concern_count"] == n]
                 rows.append({"concern_count": n, "model": model, **format_row(mean_ci(sub))})
     elif rq == "rq2":
         for model in MODELS:
             for msg in (0, 1):
-                df = load_results(config, model, msg, default_context)
+                df = load_results(model, msg, default_context)
                 rows.append({"with_message": msg, "model": model, **format_row(mean_ci(df))})
     elif rq == "rq3":
         for model in MODELS:
             for context in config["common"]["context_lengths"]:
-                df = load_results(config, model, 1, context)
+                df = load_results(model, 1, context)
                 rows.append({"context_len": context, "model": model, **format_row(mean_ci(df))})
     else:
         raise ValueError(rq)
@@ -75,11 +78,10 @@ def build_rows(rq: str, config: dict) -> list:
 
 
 def main(rq: str) -> Path:
-    config = load_config()
     rq_name, subdir, filename = OUTPUTS[rq]
     out_dir = ANALYSIS_OUTPUT_BASE / rq_name / subdir
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / filename
-    pd.DataFrame(build_rows(rq, config)).to_csv(out_path, index=False)
+    pd.DataFrame(build_rows(rq, CONFIG)).to_csv(out_path, index=False)
     print(f"Table CSV: {out_path}")
     return out_path

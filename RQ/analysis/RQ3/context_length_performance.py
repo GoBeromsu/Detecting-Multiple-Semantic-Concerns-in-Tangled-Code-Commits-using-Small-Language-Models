@@ -1,108 +1,20 @@
-#!/usr/bin/env python3
-"""
-Context Length Performance Analysis: Model Comparison
-Analyzes model performance across different context lengths (input tokens).
-"""
+"""Mean Hamming loss by token budget using all available predictions."""
 
 import pandas as pd
-import json
-from pathlib import Path
-import argparse
-import yaml
 
-from . import PROJECT_ROOT, ANALYSIS_OUTPUT_DIR, CONFIG_PATH
-
-MODEL_NAME_MAP = {"GPT-4.1": "GPT-4.1", "Qwen": "Qwen", "Qwen (FT)": "QwenFT"}
-
-METRIC_KEY = "hamming_loss"
-
-
-def load_config():
-    """Load configuration from config.yaml"""
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-def load_metrics(csv_path: Path) -> dict:
-    """Load metrics from CSV file and calculate macro average for Hamming Loss."""
-    if not csv_path.exists():
-        raise FileNotFoundError(f"CSV file not found: {csv_path}")
-
-    df = pd.read_csv(csv_path)
-
-    # Calculate macro average for Hamming Loss only
-    metrics_macro = {
-        "hamming_loss": float(df["hamming_loss"].mean()),
-    }
-
-    return metrics_macro
-
-
-def generate_context_length_comparison(config: dict) -> pd.DataFrame:
-    """Generate context length performance comparison table (Hamming Loss only)."""
-
-    rows = []
-    for context_length in config["context_lengths"]:
-        row = {"ContextLength": context_length}
-        for model_name, model_config in config["models"].items():
-            # Build file path using pattern
-            file_path = PROJECT_ROOT / model_config["csv_path_pattern"].format(
-                context=context_length
-            )
-
-            metrics_data = load_metrics(file_path)
-            clean_model_name = MODEL_NAME_MAP.get(model_name, model_name)
-            if METRIC_KEY not in metrics_data:
-                raise ValueError(
-                    f"Missing metric '{METRIC_KEY}' for model {model_name}, context_length={context_length}"
-                )
-            row[clean_model_name] = round(metrics_data[METRIC_KEY], 3)
-        rows.append(row)
-    return pd.DataFrame(rows)
+from .. import CONTEXTS, output_options, read_models
+from . import ANALYSIS_OUTPUT_DIR
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Generate context length performance comparison table"
-    )
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-    parser.add_argument(
-        "--use-config",
-        action="store_true",
-        default=True,
-        help="Use config.yaml for model configuration",
-    )
-
-    args = parser.parse_args()
-
-    config = load_config()
-    script_config = config["rq3"]["scripts"]["context_length_performance"]
-
-    if args.output_dir:
-        output_dir = Path(args.output_dir)
-    else:
-        output_dir = ANALYSIS_OUTPUT_DIR / "pf_context_length"
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    df = generate_context_length_comparison(script_config)
-    csv_path = output_dir / "context_length_performance.csv"
-    df.to_csv(csv_path, index=False, float_format="%.2f")
-
-    header = ["ContextLength"] + [
-        MODEL_NAME_MAP.get(name, name) for name in script_config["models"].keys()
-    ]
-    print(" ".join(f"{h:<12}" for h in header))
-    print("-" * (len(header) * 12))
-    for _, row in df.iterrows():
-        print(
-            " ".join(
-                f"{row[h]:<12.2f}" if h != "ContextLength" else f"{int(row[h]):<12}"
-                for h in header
-            )
-        )
-
-    print(f"\nResults saved to: {csv_path}")
+    out = output_options(ANALYSIS_OUTPUT_DIR / "pf_context_length").output_dir
+    rows = []
+    for size in CONTEXTS:
+        row = {"ContextLength": size}
+        for model, frame in read_models(size).items():
+            row[model] = round(float(frame["hamming_loss"].mean()), 3)
+        rows.append(row)
+    pd.DataFrame(rows).to_csv(out / "context_length_performance.csv", index=False, float_format="%.2f")
 
 
 if __name__ == "__main__":

@@ -1,174 +1,63 @@
-#!/usr/bin/env python3
-"""
-Message Impact Analysis: Model Comparison
-Analyzes the impact of commit messages on model performance across GPT-4.1, Qwen, and Qwen(FT).
-"""
+"""Compare message-off and message-on results using the same prediction files."""
 
-import pandas as pd
+import argparse
 import json
 from pathlib import Path
-import argparse
-import matplotlib.pyplot as plt
+
 import numpy as np
+import pandas as pd
 
-from . import PROJECT_ROOT, ANALYSIS_OUTPUT_DIR
-from ..plot_utils import COLORS, PLOT_STYLE, setup_plot_style, display_model_name, get_style_by_index, create_legend_patches
+from .. import CONFIG, PROJECT_ROOT, csv_path, output_options
+from ..plot_utils import (
+    COLORS,
+    PLOT_STYLE,
+    create_legend_patches,
+    display_model_name,
+    get_style_by_index,
+    setup_plot_style,
+)
+from ..summary_ci import loss_range
+from . import ANALYSIS_OUTPUT_DIR
 
-MODEL_NAME_MAP = {"GPT-4.1": "GPT-4.1", "Qwen": "Qwen", "Qwen (FT)": "QwenFT"}
-
-METRIC_KEY = "hamming_loss"
-
-DEFAULT_MODEL_CONFIGS = {
-    "GPT-4.1": {
-        "msg0_path": "results/gpt/avg_result/msg0/12288_zs.csv",
-        "msg1_path": "results/gpt/avg_result/msg1/12288_zs.csv",
-    },
-    "Qwen": {
-        "msg0_path": "results/Qwen3.6-27B/avg_result/msg0/12288_zs.csv",
-        "msg1_path": "results/Qwen3.6-27B/avg_result/msg1/12288_zs.csv",
-    },
-    "Qwen (FT)": {
-        "msg0_path": "results/Qwen3.6-27B-LoRA/avg_result/msg0/12288_zs.csv",
-        "msg1_path": "results/Qwen3.6-27B-LoRA/avg_result/msg1/12288_zs.csv",
-    },
-}
+LABELS = ("Without Msg", "With Msg")
 
 
-def load_config_from_file(config_path: Path) -> dict:
-    """Load model configuration from JSON file."""
-    try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            config = json.load(f)
-        return config
-    except Exception as e:
-        raise ValueError(f"Failed to load config from {config_path}: {e}")
-
-
-def build_model_configs(config: dict = None) -> dict:
-    """Build model configurations with absolute paths."""
-    if config is None:
-        # Use default configuration
-        model_configs = DEFAULT_MODEL_CONFIGS.copy()
-        project_root = PROJECT_ROOT
-    else:
-        # Use provided configuration
-        model_configs = config.get("models", DEFAULT_MODEL_CONFIGS).copy()
-        project_root = Path(config.get("project_root", PROJECT_ROOT))
-
-    # Convert relative paths to absolute paths
-    for model_name, paths in model_configs.items():
-        for key, path in paths.items():
-            if isinstance(path, str):
-                model_configs[model_name][key] = project_root / path
-            else:
-                model_configs[model_name][key] = Path(path)
-
-    return model_configs
-
-
-def load_metrics(csv_path: Path) -> dict:
-    """Load metrics from CSV file and calculate macro average for Hamming Loss."""
-    if not csv_path.exists():
-        raise FileNotFoundError(f"CSV file not found: {csv_path}")
-
-    df = pd.read_csv(csv_path)
-
-    # Calculate macro average for Hamming Loss only
-    metrics_macro = {
-        "hamming_loss": float(df["hamming_loss"].mean()),
+def load_data(config_path):
+    # Keep the standalone JSON override for alternate input files.
+    override = json.loads(config_path.read_text(encoding="utf-8")) if config_path else {}
+    root = Path(override.get("project_root", PROJECT_ROOT))
+    paths = override.get("models", {
+        name: {f"msg{m}_path": csv_path(name, m) for m in (0, 1)}
+        for name in CONFIG["models"]
+    })
+    return {
+        ("QwenFT" if name == "Qwen (FT)" else name): {
+            label: pd.read_csv(root / files[f"msg{m}_path"]) for m, label in enumerate(LABELS)
+        }
+        for name, files in paths.items()
     }
 
-    return metrics_macro
 
-
-def generate_comparison(model_configs: dict) -> pd.DataFrame:
-    """Generate comparison table for Hamming Loss with models as columns."""
-    data = {"Condition": ["Without Msg", "With Msg", "Delta"]}
-
-    for model_name, paths in model_configs.items():
-        msg0_metrics = load_metrics(paths["msg0_path"])
-        msg1_metrics = load_metrics(paths["msg1_path"])
-
-        without_msg = round(msg0_metrics[METRIC_KEY], 2)
-        with_msg = round(msg1_metrics[METRIC_KEY], 2)
-        delta = (
-            without_msg - with_msg
-        )  # Positive means improvement (lower HS is better)
-
-        clean_name = MODEL_NAME_MAP.get(model_name, model_name)
-        data[clean_name] = [without_msg, with_msg, delta]
-
-    return pd.DataFrame(data)
-
-
-def generate_delta_only_comparison(model_configs: dict) -> pd.DataFrame:
-    """Generate comparison table with only delta values."""
-    data = {"Metric": "Delta"}
-
-    for model_name, paths in model_configs.items():
-        msg0_metrics = load_metrics(paths["msg0_path"])
-        msg1_metrics = load_metrics(paths["msg1_path"])
-
-        clean_name = MODEL_NAME_MAP.get(model_name, model_name)
-        without_msg = round(msg0_metrics[METRIC_KEY], 2)
-        with_msg = round(msg1_metrics[METRIC_KEY], 2)
-        delta = (
-            without_msg - with_msg
-        )  # Positive means improvement (lower HS is better)
-
-        data[clean_name] = delta
-
-    return pd.DataFrame([data])
-
-
-def load_individual_csv_data(model_configs: dict) -> dict:
-    """Load individual prediction data from CSV files."""
-    csv_data = {}
-
-    for model_name, paths in model_configs.items():
-        clean_name = MODEL_NAME_MAP.get(model_name, model_name)
-        csv_data[clean_name] = {}
-
-        # Load msg0 (without message) data
-        msg0_path = PROJECT_ROOT / paths["msg0_path"]
-        if not msg0_path.exists():
-            print(f"Warning: CSV file not found: {msg0_path}")
-            continue
-
-        df_msg0 = pd.read_csv(msg0_path)
-
-        # Load msg1 (with message) data
-        msg1_path = PROJECT_ROOT / paths["msg1_path"]
-        if not msg1_path.exists():
-            print(f"Warning: CSV file not found: {msg1_path}")
-            continue
-
-        df_msg1 = pd.read_csv(msg1_path)
-
-        # Verify required columns exist
-        required_columns = ["hamming_loss"]
-        missing_columns_msg0 = [
-            col for col in required_columns if col not in df_msg0.columns
-        ]
-        missing_columns_msg1 = [
-            col for col in required_columns if col not in df_msg1.columns
-        ]
-
-        if missing_columns_msg0:
-            print(f"Warning: Missing columns in {msg0_path}: {missing_columns_msg0}")
-            continue
-        if missing_columns_msg1:
-            print(f"Warning: Missing columns in {msg1_path}: {missing_columns_msg1}")
-            continue
-
-        # Store both datasets with condition labels
-        csv_data[clean_name] = {"Without Msg": df_msg0, "With Msg": df_msg1}
-
-    return csv_data
+def write_tables(data, out):
+    comparison = {"Condition": [*LABELS, "Delta"]}
+    delta = {"Metric": "Delta"}
+    summaries = []
+    for name, frames in data.items():
+        rows = [loss_range(f"{display_model_name(name)}|{label}", frames[label]) for label in LABELS]
+        summaries.extend(rows)
+        # RQ2 subtracts the two rounded means. Preserve this order of operations.
+        without, with_msg = (row["avg"] for row in rows)
+        delta[name] = without - with_msg
+        comparison[name] = [without, with_msg, delta[name]]
+    pd.DataFrame(comparison).to_csv(out / "msg_impact_comparison.csv", index=False, float_format="%.2f")
+    pd.DataFrame([delta]).to_csv(out / "msg_impact_delta.csv", index=False, float_format="%.2f")
+    pd.DataFrame(summaries).to_csv(out / "msg_impact_summary_latex.csv", index=False, float_format="%.2f")
 
 
 def create_msg_impact_boxplot(csv_data: dict, output_dir: Path) -> Path:
     """Create clean box plot for hamming loss distribution by message condition and model."""
+    import matplotlib.pyplot as plt
+
     setup_plot_style()
 
     if not csv_data:
@@ -279,151 +168,15 @@ def create_msg_impact_boxplot(csv_data: dict, output_dir: Path) -> Path:
     return plot_path
 
 
-def print_summary_stats(csv_data):
-    """Print summary statistics for each model and condition."""
-    print("\nSummary Statistics:")
-    print("=" * 80)
-
-    for model_name, model_data in csv_data.items():
-        print(f"\n{model_name}:")
-        print("-" * 50)
-        for condition in ["Without Msg", "With Msg"]:
-            if condition in model_data:
-                df = model_data[condition]
-                hl_values = df["hamming_loss"]
-                print(
-                    f"  {condition}: "
-                    f"n={len(hl_values):3d}, "
-                    f"mean={hl_values.mean():.3f}, "
-                    f"std={hl_values.std():.3f}, "
-                    f"median={hl_values.median():.3f}"
-                )
-
-
 def main():
-    parser = argparse.ArgumentParser(
-        description="Generate message impact analysis from avg_result JSON files"
-    )
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-    parser.add_argument(
-        "--config", type=str, help="JSON configuration file with model paths"
-    )
-
-    args = parser.parse_args()
-
-    if args.config:
-        config = load_config_from_file(Path(args.config))
-        model_configs = build_model_configs(config)
-        print(f"✅ Loaded configuration from {args.config}")
-    else:
-        model_configs = build_model_configs()
-        print("📋 Using default model configuration")
-
-    if args.output_dir:
-        output_dir = Path(args.output_dir)
-    else:
-        output_dir = ANALYSIS_OUTPUT_DIR / "pf_msg_impact"
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Generate main comparison with all conditions
-    comparison_df = generate_comparison(model_configs)
-    comparison_csv_path = output_dir / "msg_impact_comparison.csv"
-    comparison_df.to_csv(comparison_csv_path, index=False, float_format="%.2f")
-
-    # Generate delta-only comparison
-    delta_df = generate_delta_only_comparison(model_configs)
-    delta_csv_path = output_dir / "msg_impact_delta.csv"
-    delta_df.to_csv(delta_csv_path, index=False, float_format="%.2f")
-
-    # Load individual CSV data for box plot
-    print("Loading individual CSV data for message impact box plot...")
-    csv_data = load_individual_csv_data(model_configs)
-
-    if not csv_data:
-        print("No valid CSV data found. Please check file paths in configuration")
-        return
-
-    # Print data summary
-    total_samples = sum(
-        len(df) for model_data in csv_data.values() for df in model_data.values()
-    )
-    print(f"Loaded {total_samples} total samples from {len(csv_data)} models")
-
-    for model_name, model_data in csv_data.items():
-        print(f"  {model_name}: {sum(len(df) for df in model_data.values())} samples")
-
-    # Long-format avg/min/max summary for the manuscript table (model x condition)
-    latex_rows = []
-    for model_name, model_data in csv_data.items():
-        for condition in ["Without Msg", "With Msg"]:
-            if condition not in model_data:
-                print(f"WARNING: missing condition {condition} for {model_name}")
-                latex_rows.append(
-                    {
-                        "group_key": f"{display_model_name(model_name)}|{condition}",
-                        "avg": "",
-                        "min": "",
-                        "max": "",
-                    }
-                )
-                continue
-            hl_values = model_data[condition]["hamming_loss"]
-            latex_rows.append(
-                {
-                    "group_key": f"{display_model_name(model_name)}|{condition}",
-                    "avg": round(float(hl_values.mean()), 2),
-                    "min": round(float(hl_values.min()), 2),
-                    "max": round(float(hl_values.max()), 2),
-                }
-            )
-    latex_csv_path = output_dir / "msg_impact_summary_latex.csv"
-    pd.DataFrame(latex_rows).to_csv(latex_csv_path, index=False, float_format="%.2f")
-    print(f"Table CSV: {latex_csv_path}")
-
-    # Generate clean box plot
-    print("\nGenerating Message Impact box plot...")
-    plot_path = create_msg_impact_boxplot(csv_data, output_dir)
-
-    if plot_path:
-        print(f"Box plot saved to: {plot_path}")
-
-        # Print summary statistics
-        print_summary_stats(csv_data)
-
-        print(f"\nResults saved to: {output_dir}")
-    else:
-        print("Failed to generate box plot")
-
-    # Print main comparison table
-    print("\n=== Message Impact Analysis ===")
-    columns = list(comparison_df.columns)
-    print(" ".join(f"{h:<12}" for h in columns))
-    print("-" * (len(columns) * 12))
-    for _, row in comparison_df.iterrows():
-        print(
-            " ".join(
-                f"{row[h]:<12.2f}" if h != "Condition" else f"{row[h]:<12}"
-                for h in columns
-            )
-        )
-
-    # Print delta table
-    print("\n=== Delta Values ===")
-    delta_columns = list(delta_df.columns)
-    print(" ".join(f"{h:<12}" for h in delta_columns))
-    print("-" * (len(delta_columns) * 12))
-    for _, row in delta_df.iterrows():
-        print(
-            " ".join(
-                f"{row[h]:+12.2f}" if h != "Metric" else f"{row[h]:<12}"
-                for h in delta_columns
-            )
-        )
-
-    print(f"\nResults saved to:")
-    print(f"  Comparison: {comparison_csv_path}")
-    print(f"  Delta: {delta_csv_path}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, help="JSON file with custom model paths")
+    args = output_options(ANALYSIS_OUTPUT_DIR / "pf_msg_impact", parser, mixed=True)
+    data = load_data(args.config)
+    if args.stage != "visualization":
+        write_tables(data, args.output_dir)
+    if args.stage != "analysis":
+        create_msg_impact_boxplot(data, args.output_dir)
 
 
 if __name__ == "__main__":

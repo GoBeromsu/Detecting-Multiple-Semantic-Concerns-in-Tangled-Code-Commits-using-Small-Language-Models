@@ -4,55 +4,25 @@ Hamming Loss Box Plot Analysis
 Generates box plots showing hamming loss distribution by concern count and model.
 """
 
-import pandas as pd
-import yaml
 from pathlib import Path
-import argparse
+
 import matplotlib.pyplot as plt
 import numpy as np
-from typing import Dict
+import pandas as pd
 
-from ..plot_utils import COLORS, PLOT_STYLE, setup_plot_style, get_style_by_index, create_legend_patches
-from . import PROJECT_ROOT, ANALYSIS_OUTPUT_DIR, CONFIG_PATH
-
-
-def load_config():
-    """Load configuration from config.yaml"""
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-def load_individual_csv_data(config):
-    """Load individual prediction data from CSV files."""
-    csv_data = {}
-
-    # Use concern_count_boxplot config to get CSV paths
-    csv_config = config["rq1"]["scripts"]["concern_count_boxplot"]
-
-    for model_name, model_config in csv_config["models"].items():
-        csv_path = PROJECT_ROOT / model_config["csv_path"]
-        if not csv_path.exists():
-            print(f"Warning: CSV file not found: {csv_path}")
-            continue
-
-        df = pd.read_csv(csv_path)
-
-        # The CSV already has hamming_loss and concern_count columns
-        # Just verify they exist
-        required_columns = ["hamming_loss", "concern_count"]
-        missing_columns = [col for col in required_columns if col not in df.columns]
-
-        if missing_columns:
-            print(f"Warning: Missing columns in {csv_path}: {missing_columns}")
-            continue
-
-        csv_data[model_name] = df
-
-    return csv_data
+from .. import output_options, read_models
+from ..plot_utils import (
+    COLORS,
+    PLOT_STYLE,
+    create_legend_patches,
+    get_style_by_index,
+    setup_plot_style,
+)
+from . import ANALYSIS_OUTPUT_DIR
 
 
 def create_hamming_loss_boxplot(
-    csv_data: Dict[str, pd.DataFrame], output_dir: Path
+    csv_data: dict[str, pd.DataFrame], output_dir: Path
 ) -> Path:
     """Create clean box plot for hamming loss distribution by concern count and model."""
     setup_plot_style()
@@ -168,73 +138,9 @@ def create_hamming_loss_boxplot(
     return plot_path
 
 
-def print_summary_stats(csv_data):
-    """Print summary statistics for each model and concern count."""
-    print("\nSummary Statistics:")
-    print("=" * 80)
-
-    for model_name, df in csv_data.items():
-        print(f"\n{model_name}:")
-        print("-" * 50)
-        for concern_count in [1, 2, 3, 4, 5]:
-            filtered_data = df[df["concern_count"] == concern_count]
-            if len(filtered_data) > 0:
-                hl_values = filtered_data["hamming_loss"]
-                print(
-                    f"  Concern Count {concern_count}: "
-                    f"n={len(hl_values):3d}, "
-                    f"mean={hl_values.mean():.3f}, "
-                    f"std={hl_values.std():.3f}, "
-                    f"median={hl_values.median():.3f}"
-                )
-
-
 def main():
-    parser = argparse.ArgumentParser(
-        description="Generate hamming loss box plot from CSV experiment results"
-    )
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-    args = parser.parse_args()
-
-    # Load configuration
-    config = load_config()
-
-    # Set output directory
-    if args.output_dir:
-        output_dir = Path(args.output_dir)
-    else:
-        output_dir = ANALYSIS_OUTPUT_DIR / "pf_concern_count_boxplot"
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Load individual CSV data
-    print("Loading individual CSV data for box plot generation...")
-    csv_data = load_individual_csv_data(config)
-
-    if not csv_data:
-        print("No valid CSV data found. Please check file paths in config.yaml")
-        return
-
-    # Print data summary
-    total_samples = sum(len(df) for df in csv_data.values())
-    print(f"Loaded {total_samples} total samples from {len(csv_data)} models")
-
-    for model_name, df in csv_data.items():
-        print(f"  {model_name}: {len(df)} samples")
-
-    # Generate clean box plot
-    print("\nGenerating Hamming Loss box plot...")
-    plot_path = create_hamming_loss_boxplot(csv_data, output_dir)
-
-    if plot_path:
-        print(f"Box plot saved to: {plot_path}")
-
-        # Print summary statistics
-        print_summary_stats(csv_data)
-
-        print(f"\nResults saved to: {output_dir}")
-    else:
-        print("Failed to generate box plot")
+    out = output_options(ANALYSIS_OUTPUT_DIR / "pf_concern_count_boxplot").output_dir
+    create_hamming_loss_boxplot(read_models(roles=True), out)
 
 
 if __name__ == "__main__":
