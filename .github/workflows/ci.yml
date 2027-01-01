@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   test:
@@ -21,11 +20,5 @@ jobs:
       - name: Install uv
         run: pip install uv
 
-      - name: Create virtualenv
-        run: uv venv
-
-      - name: Install dependencies
-        run: uv pip install '.[dev]'
-
-      - name: Run tests
-        run: uv run pytest __test__/ -v
+      - name: Run CPU tests
+        run: uv run --frozen --extra dev python -m pytest __test__ RQ/analysis -q
