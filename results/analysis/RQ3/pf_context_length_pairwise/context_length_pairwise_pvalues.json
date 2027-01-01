@@ -2,81 +2,81 @@
   "by_context_length": {
     "1024": {
       "LLM vs SLM": {
-        "p_value": "0.004",
-        "effect_size": "0.479",
+        "p_value": "0.022",
+        "effect_size": "0.484",
         "significant": true
       },
       "LLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.578",
+        "effect_size": "0.576",
         "significant": true
       },
       "SLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.595",
+        "effect_size": "0.589",
         "significant": true
       }
     },
     "2048": {
       "LLM vs SLM": {
-        "p_value": "0.009",
-        "effect_size": "0.489",
+        "p_value": "0.005",
+        "effect_size": "0.486",
         "significant": true
       },
       "LLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.594",
+        "effect_size": "0.598",
         "significant": true
       },
       "SLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.602",
+        "effect_size": "0.607",
         "significant": true
       }
     },
     "4096": {
       "LLM vs SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.478",
+        "effect_size": "0.475",
         "significant": true
       },
       "LLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.602",
+        "effect_size": "0.601",
         "significant": true
       },
       "SLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.617",
+        "effect_size": "0.619",
         "significant": true
       }
     },
     "8192": {
       "LLM vs SLM": {
-        "p_value": "0.007",
-        "effect_size": "0.486",
+        "p_value": "0.003",
+        "effect_size": "0.484",
         "significant": true
       },
       "LLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.631",
+        "effect_size": "0.623",
         "significant": true
       },
       "SLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.636",
+        "effect_size": "0.631",
         "significant": true
       }
     },
     "12288": {
       "LLM vs SLM": {
-        "p_value": "0.137",
-        "effect_size": "0.495",
-        "significant": false
+        "p_value": "0.008",
+        "effect_size": "0.486",
+        "significant": true
       },
       "LLM vs Fine-tuned SLM": {
         "p_value": "$<$ 0.001",
-        "effect_size": "0.634",
+        "effect_size": "0.626",
         "significant": true
       },
       "SLM vs Fine-tuned SLM": {

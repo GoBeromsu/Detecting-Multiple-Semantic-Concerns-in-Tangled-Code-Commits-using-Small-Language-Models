@@ -78,7 +78,7 @@ python -m RQ.SLM.unsloth.infer \
 python -m RQ.SLM.unsloth.infer --verify-only --output results/Qwen3.6-27B-LoRA/<run>
 ```
 
-Inference flags are `--config`, `--adapter`, `--data-source {local,hub}`, `--resume`, `--run-directory`, `--verify-only`, and `--output`. Resume requires an explicit run directory. Evaluation uses the fixed canonical sweep and semantically finalizes CSV results.
+For the [six paper conditions](../../README.md#corrected-paper-sweep-r2), pass `--paper --seed N` with `--base` or `--adapter PATH`. Resume with the same seed and `--resume --run-directory PATH`.
 
 ## Package files
 

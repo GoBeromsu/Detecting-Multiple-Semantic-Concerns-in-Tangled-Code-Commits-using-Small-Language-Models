@@ -31,13 +31,11 @@ def setup(model_dir: Path, message_type: str) -> Tuple[List[Path], List[int]]:
     if not model_dir.exists():
         raise ValueError(f"Model directory not found: {model_dir}")
 
-    # Discover experiment folders (exclude avg_result)
-    experiment_folders = sorted(
-        [
-            folder
-            for folder in model_dir.iterdir()
-            if folder.is_dir() and folder.name != "avg_result"
-        ]
+    folders = [p for p in model_dir.iterdir() if p.is_dir() and p.name != "avg_result"]
+    seeded = [p for p in folders if p.name.startswith("seed_")]
+    experiment_folders = (
+        sorted(seeded, key=lambda p: int(p.name.removeprefix("seed_")))
+        if seeded else sorted(folders)
     )
 
     if not experiment_folders:
@@ -115,7 +113,13 @@ def process_model(model_name: str, aggregated_basename: str = None) -> None:
                 continue
 
             # Concatenate all matching files
-            dfs = [pd.read_csv(p) for p in csv_paths]
+            dfs = []
+            for path in csv_paths:
+                df = pd.read_csv(path)
+                run = path.parents[1].name
+                if run.startswith("seed_"):
+                    df["seed"] = int(run.removeprefix("seed_"))
+                dfs.append(df)
             aggregated_df = pd.concat(dfs, ignore_index=True)
 
             # Save token-length specific CSV (use standard naming)

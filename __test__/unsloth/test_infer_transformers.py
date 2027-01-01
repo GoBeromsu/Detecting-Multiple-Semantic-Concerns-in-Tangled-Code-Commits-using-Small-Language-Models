@@ -160,6 +160,13 @@ def test_parse_command_when_defaults_are_used_keeps_default_config_and_full_cont
     assert command.contexts == (12288, 8192, 4096, 2048, 1024)
     assert command.message_conditions == (False, True)
     assert command.max_new_tokens == 128
+    assert command.seed == 42
+
+
+@pytest.mark.parametrize("value", ["-1", str(2**63)])
+def test_invalid_seed_is_rejected(value: str) -> None:
+    with pytest.raises(SystemExit):
+        parse_command(("--base", "--seed", value))
 
 
 def test_run_evaluation_when_limited_loads_model_once_and_preserves_path_order(
@@ -589,15 +596,19 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
     backend = FakeBackend()
     backend.fail_calls = frozenset((2,))
     _patch_runtime(monkeypatch, backend)
-    command = parse_command(['--base', '--paper'])
+    command = parse_command(['--base', '--paper', '--seed', '1000042'])
     assert isinstance(command, EvaluationOptions) and command.paper
-    options = replace(_options(tmp_path, limit=2), contexts=command.contexts, paper=True)
+    options = replace(_options(tmp_path, limit=2, base=True), contexts=command.contexts, paper=True, seed=command.seed)
     outcome = run_evaluation(options)
-    assert len(backend.calls) == 13 and outcome.failure_count == 1
+    assert outcome.run_directory == tmp_path / "Qwen3.6-27B" / "seed_1000042"
+    assert backend.calls == [1000042] + [1000042, 1000043] * 6
+    assert outcome.failure_count == 1
     assert len(outcome.result_files) == 6
     assert json.loads((outcome.run_directory / 'failures.jsonl').read_text())['raw_output'] == 'raw'
     resume = replace(options, resume=True, run_directory=outcome.run_directory)
     with pytest.raises(InferenceRunError, match='resume inputs'):
         run_evaluation(replace(resume, paper=False))
+    with pytest.raises(InferenceRunError, match="resume inputs"):
+        run_evaluation(replace(resume, seed=42))
     assert run_evaluation(resume).failure_count == 0
     assert len(backend.calls) == 15

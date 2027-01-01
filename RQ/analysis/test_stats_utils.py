@@ -1,7 +1,8 @@
 import numpy as np
+import pandas as pd
 from scipy.stats import wilcoxon
 
-from RQ.analysis.stats_utils import compute_pairwise_stats
+from RQ.analysis.stats_utils import align_paired, compute_pairwise_stats
 
 
 def test_equal_error_differences_share_one_rank():
@@ -14,3 +15,9 @@ def test_equal_error_differences_share_one_rank():
     p_int = wilcoxon([1] * 4 + [-1] * 2).pvalue
     assert p_int != wilcoxon(a - b).pvalue
     assert compute_pairwise_stats(a, b)["p_value"] == f"{p_int:.3f}"
+
+
+def test_rejected_prediction_does_not_shift_the_gpt_pair():
+    gpt = pd.DataFrame({"shas": ['["a"]'] * 3, "seed": [42, 1000042, 2000042]})
+    paired = align_paired({"gpt": gpt, "lora": gpt.iloc[[0, 2]]}, key=())
+    assert paired["gpt"]["seed"].tolist() == [42, 2000042]
