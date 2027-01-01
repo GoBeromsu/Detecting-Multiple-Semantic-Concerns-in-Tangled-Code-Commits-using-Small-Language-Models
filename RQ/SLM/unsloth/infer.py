@@ -275,10 +275,11 @@ def run_evaluation(
     rows = load_split(options.data_source, "test", options.data_dir)
     selected_rows = rows if options.limit is None else rows[: options.limit]
     started = datetime.now(UTC) if started_at is None else started_at
-    run_directory = options.run_directory if options.resume else options.output_root / model_display_name(options.adapter_path) / format_run_timestamp(started)
+    display_name = model_display_name(options.adapter_path)
+    run_name = f"seed_{options.seed}" if options.paper else format_run_timestamp(started)
+    run_directory = options.run_directory if options.resume else options.output_root / display_name / run_name
     if run_directory is None:
         raise InferenceRunError("resume requires an explicit run directory")
-    display_name = model_display_name(options.adapter_path)
     expected_shas = tuple(_string_tuple(row.shas) for row in selected_rows)
     identity = run_identity(options, expected_shas)
     failure_path = run_directory / FAILURES_SIDECAR_NAME

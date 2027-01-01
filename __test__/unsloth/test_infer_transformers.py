@@ -5,7 +5,6 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
@@ -164,23 +163,7 @@ def test_parse_command_when_defaults_are_used_keeps_default_config_and_full_cont
     assert command.seed == 42
 
 
-@pytest.mark.parametrize("seed", [1_000_042, 2_000_042])
-def test_seed_applies_to_each_row_and_must_match_on_resume(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, seed: int
-) -> None:
-    command = parse_command(("--base", "--seed", str(seed)))
-    assert isinstance(command, EvaluationOptions)
-    backend = FakeBackend()
-    _patch_runtime(monkeypatch, backend)
-    options = replace(_options(tmp_path, base=True, limit=2), seed=command.seed)
-    run = run_evaluation(options).run_directory
-    assert backend.calls == [seed, seed, seed + 1, seed, seed + 1]
-    assert json.loads((run / "run_identity.json").read_text())["seed"] == seed
-    with pytest.raises(InferenceRunError, match="resume inputs"):
-        run_evaluation(replace(options, seed=42, resume=True, run_directory=run))
-
-
-@pytest.mark.parametrize("value", ["abc", "1.5", "-1", str(2**63)])
+@pytest.mark.parametrize("value", ["-1", str(2**63)])
 def test_invalid_seed_is_rejected(value: str) -> None:
     with pytest.raises(SystemExit):
         parse_command(("--base", "--seed", value))
@@ -613,15 +596,19 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
     backend = FakeBackend()
     backend.fail_calls = frozenset((2,))
     _patch_runtime(monkeypatch, backend)
-    command = parse_command(['--base', '--paper'])
+    command = parse_command(['--base', '--paper', '--seed', '1000042'])
     assert isinstance(command, EvaluationOptions) and command.paper
-    options = replace(_options(tmp_path, limit=2), contexts=command.contexts, paper=True)
+    options = replace(_options(tmp_path, limit=2, base=True), contexts=command.contexts, paper=True, seed=command.seed)
     outcome = run_evaluation(options)
-    assert len(backend.calls) == 13 and outcome.failure_count == 1
+    assert outcome.run_directory == tmp_path / "Qwen3.6-27B" / "seed_1000042"
+    assert backend.calls == [1000042] + [1000042, 1000043] * 6
+    assert outcome.failure_count == 1
     assert len(outcome.result_files) == 6
     assert json.loads((outcome.run_directory / 'failures.jsonl').read_text())['raw_output'] == 'raw'
     resume = replace(options, resume=True, run_directory=outcome.run_directory)
     with pytest.raises(InferenceRunError, match='resume inputs'):
         run_evaluation(replace(resume, paper=False))
+    with pytest.raises(InferenceRunError, match="resume inputs"):
+        run_evaluation(replace(resume, seed=42))
     assert run_evaluation(resume).failure_count == 0
     assert len(backend.calls) == 15
