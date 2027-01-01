@@ -301,7 +301,7 @@ def _expected_shas(run_directory: Path, *, paper: bool = False, selection: Condi
     if not isinstance(identity, dict):
         raise FinalizationError("run identity is not an object", path)
     if identity.get("paper", False) is not paper:
-        raise FinalizationError("--paper must match the run identity", path)
+        raise FinalizationError("sweep must match the run identity", path)
     if identity.get("conditions", []) != [list(pair) for pair in selection]:
         raise FinalizationError("selected conditions must match the run identity", path)
     rows = identity.get("ordered_test_shas")

@@ -7,16 +7,15 @@ import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import NoReturn
 
 import pytest
 
-from __test__.unsloth.result_fixtures import write_complete_run
+from RQ.conditions import FULL, PAPER
+from RQ.SLM.unsloth.results import finalize_run
 from RQ.SLM.unsloth.data import DatasetRow
 from RQ.SLM.unsloth.infer_options import (
     EvaluationOptions,
     InferenceRunError,
-    VerifyOptions,
     parse_command,
 )
 from RQ.SLM.unsloth.infer import (
@@ -35,6 +34,10 @@ from utils.llms.constant import DEFAULT_DF_COLUMNS
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_TEXT = "model: {id: Qwen/Qwen3.6-27B}\n"
 ADAPTER_BYTES = b"checkpoint-500"
+R2 = (
+    "--commit-message", "yes", "--token-budget", "12288", "8192", "4096", "2048", "1024",
+    "--commit-message", "no", "--token-budget", "12288",
+)
 
 
 class FakeBackend:
@@ -105,8 +108,7 @@ def _options(
         adapter_path=None if base else adapter_path,
         data_source="local",
         data_dir=Path("data"),
-        contexts=(1024,),
-        message_conditions=(False, True),
+        conditions=((False, 1024), (True, 1024)),
         seed=42,
         temperature=0.3,
         max_new_tokens=128,
@@ -157,8 +159,7 @@ def test_parse_command_when_defaults_are_used_keeps_default_config_and_full_cont
     # When/Then: defaults preserve the YAML path, sweep ordering, both message conditions, and limits.
     assert isinstance(command, EvaluationOptions)
     assert command.config_path == Path("RQ/SLM/unsloth/configs/qwen3_6_27b.yml")
-    assert command.contexts == (12288, 8192, 4096, 2048, 1024)
-    assert command.message_conditions == (False, True)
+    assert command.conditions == FULL
     assert command.max_new_tokens == 128
     assert command.seed == 42
 
@@ -410,26 +411,6 @@ def test_resume_rejects_missing_or_different_commit_renderer(
     assert len(backend.calls) == calls
 
 
-def test_main_when_verify_only_never_loads_ml_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # Given: a complete canonical result tree and a loader that would fail if called.
-    from RQ.SLM.unsloth import infer as infer_transformers
-
-    # The tree is built by the shared writer-derived builder: certification reads back what
-    # the production writer emits, so a fixture spelled out here would only test itself.
-    write_complete_run(tmp_path)
-
-    def fail_load_backend(_: PeftLoadRequest) -> NoReturn:
-        pytest.fail("ML load")
-
-    monkeypatch.setattr(infer_transformers, "load_backend", fail_load_backend)
-
-    # When: verification is invoked through the public CLI path.
-    exit_code = main(("--verify-only", "--output", str(tmp_path)))
-
-    # Then: certification completes without model construction and reports success.
-    assert exit_code == 0
-
-
 def test_run_evaluation_when_a_prior_run_left_an_empty_directory_reinitializes_it(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -509,13 +490,11 @@ def test_main_when_every_row_succeeded_exits_zero_without_a_resume_hint(
     assert capsys.readouterr().err == ""
 
 
-def test_parse_command_when_verify_only_returns_no_adapter_command() -> None:
-    # Given/When: a verification-only invocation with its run directory.
-    command = parse_command(("--verify-only", "--output", "results/run"))
-
-    # Then: it does not require an adapter/model configuration for certification.
-    assert isinstance(command, VerifyOptions)
-    assert command.run_directory == Path("results/run")
+def test_commit_message_can_select_one_side_or_pair_budgets() -> None:
+    assert parse_command(("--base", "--commit-message", "no")).conditions == FULL[:5]
+    assert parse_command(("--base", "--token-budget", "8192")).conditions == ((False, 8192), (True, 8192))
+    with pytest.raises(SystemExit):
+        parse_command(("--base", "--commit-message", "yes", "--token-budget", "8192", "--commit-message", "no"))
 
 
 def test_parse_command_when_base_is_requested_selects_the_unadapted_model() -> None:
@@ -525,7 +504,7 @@ def test_parse_command_when_base_is_requested_selects_the_unadapted_model() -> N
     # Then: the sweep contract is identical to the LoRA arm apart from the missing adapter.
     assert isinstance(command, EvaluationOptions)
     assert command.adapter_path is None
-    assert command.contexts == (12288, 8192, 4096, 2048, 1024)
+    assert command.conditions == FULL
 
 
 @pytest.mark.parametrize(
@@ -574,7 +553,7 @@ main(("--help",))
 
     # Then: help is available before the GPU-only stack is imported.
     assert completed.returncode == 0, completed.stderr
-    assert "--verify-only" in completed.stdout
+    assert "--commit-message" in completed.stdout
 
 
 def test_help_when_invoked_directly_is_available_without_unsloth() -> None:
@@ -587,7 +566,7 @@ def test_help_when_invoked_directly_is_available_without_unsloth() -> None:
     # Then: the package bootstrap resolves RQ.SLM.unsloth without a ModuleNotFoundError.
     assert result.returncode == 0, result.stderr
     assert "ModuleNotFoundError" not in result.stderr
-    assert "--verify-only" in result.stdout
+    assert "--dry-run" in result.stdout and "--verify" not in result.stdout
 
 
 def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -596,9 +575,9 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
     backend = FakeBackend()
     backend.fail_calls = frozenset((2,))
     _patch_runtime(monkeypatch, backend)
-    command = parse_command(['--base', '--paper', '--seed', '1000042'])
+    command = parse_command(("--base", *R2, "--seed", "1000042"))
     assert isinstance(command, EvaluationOptions) and command.paper
-    options = replace(_options(tmp_path, limit=2, base=True), contexts=command.contexts, paper=True, seed=command.seed)
+    options = replace(_options(tmp_path, limit=2, base=True), conditions=command.conditions, seed=command.seed)
     outcome = run_evaluation(options)
     assert outcome.run_directory == tmp_path / "Qwen3.6-27B" / "seed_1000042"
     assert backend.calls == [1000042] + [1000042, 1000043] * 6
@@ -607,7 +586,7 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
     assert json.loads((outcome.run_directory / 'failures.jsonl').read_text())['raw_output'] == 'raw'
     resume = replace(options, resume=True, run_directory=outcome.run_directory)
     with pytest.raises(InferenceRunError, match='resume inputs'):
-        run_evaluation(replace(resume, paper=False))
+        run_evaluation(replace(resume, conditions=FULL))
     with pytest.raises(InferenceRunError, match="resume inputs"):
         run_evaluation(replace(resume, seed=42))
     assert run_evaluation(resume).failure_count == 0
@@ -617,8 +596,8 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
 def test_explicit_paper_has_the_same_identity_and_preview_never_loads_a_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    explicit = ("--base", "--with-message", "12288", "8192", "4096", "2048", "1024", "--without-message", "12288")
-    assert parse_command(explicit) == parse_command(("--base", "--paper"))
+    explicit = ("--base", *R2)
+    assert parse_command(explicit).conditions == PAPER
     backend = FakeBackend()
     _patch_runtime(monkeypatch, backend)
     assert main((*explicit, "--dry-run", "--output", str(tmp_path))) == 0
@@ -629,11 +608,11 @@ def test_custom_selection_writes_only_requested_cells_and_verifies_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _patch_runtime(monkeypatch, FakeBackend(), row_count=350)
-    cells = ("--with-message", "4096", "--without-message", "12288")
+    cells = ("--commit-message", "yes", "--token-budget", "4096", "--commit-message", "no", "--token-budget", "12288")
     options = parse_command(("--base", "--output", str(tmp_path), *cells))
     assert isinstance(options, EvaluationOptions)
     run = run_evaluation(options)
     assert [path.relative_to(run.run_directory).as_posix() for path in run.result_files] == [
         "msg0/12288_zs.csv", "msg1/4096_zs.csv",
     ]
-    assert main(("--verify", str(run.run_directory), *cells)) == 0
+    assert finalize_run(run.run_directory, selection=options.conditions).result_files == run.result_files

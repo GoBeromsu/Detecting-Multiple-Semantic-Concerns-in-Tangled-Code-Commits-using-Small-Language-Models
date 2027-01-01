@@ -15,7 +15,7 @@ import utils.prompt as prompt
 import utils.llms as llms
 import utils.eval as eval_utils
 import RQ.main as rq_main
-from RQ.conditions import CONTEXT_SWEEP, FULL, PAPER, SweepArguments, add_sweep_arguments, show_plan
+from RQ.conditions import FULL, MESSAGE_CONDITIONS, PAPER, SweepArguments, add_sweep_arguments, show_plan
 from utils.llms import constant
 from datasets import load_dataset
 
@@ -27,7 +27,6 @@ DATASET_REVISION: str | None = None
 RESULTS_DIR = "results/gpt"
 
 # Inference constants
-CONTEXT_WINDOWS = CONTEXT_SWEEP
 SHOT_TYPES = ["Zero-shot"]
 MAX_TOKENS = constant.DEFAULT_MAX_TOKENS
 TEMPERATURE = constant.DEFAULT_TEMPERATURE
@@ -45,18 +44,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset-revision", type=str, default=DATASET_REVISION)
     parser.add_argument("--results-dir", type=str, default=RESULTS_DIR)
     add_sweep_arguments(parser)
-    parser.add_argument("--context-windows", type=int, nargs="+", help="Legacy sweep of both message settings")
     args = parser.parse_args(namespace=SweepArguments())
     selected = args.select(parser)
-    if args.context_windows is not None:
-        if args.paper or args.with_message or args.without_message:
-            parser.error("--context-windows cannot be combined with another condition selection")
-        args.conditions = tuple((msg, size) for size in args.context_windows for msg in (False, True))
-    else:
-        # GPT has always visited both message settings before moving to the next budget.
-        args.conditions = tuple(sorted(selected, key=lambda pair: -pair[1]))
-        args.context_windows = list(dict.fromkeys(size for _, size in args.conditions))
-        args.paper = selected == PAPER
+    args.paper = selected == PAPER
+    # Visit both message settings before moving to the next budget.
+    windows = dict.fromkeys(size for _, size in selected)
+    args.context_windows = sorted(windows, reverse=True) if args.commit_message else list(windows)
+    args.conditions = tuple(
+        (msg, size) for size in args.context_windows for msg in MESSAGE_CONDITIONS if (msg, size) in selected
+    )
     return args
 
 
@@ -156,7 +152,7 @@ def main() -> None:
         "limit": args.limit,
         "started_at": started_at,
     }
-    if (args.with_message or args.without_message) and not args.paper and len(args.conditions) != len(FULL):
+    if args.commit_message and not args.paper and set(args.conditions) != set(FULL):
         run_identity["conditions"] = args.conditions
     with open(base_model_dir / "run_identity.json", "w") as f:
         json.dump(run_identity, f, indent=2)
