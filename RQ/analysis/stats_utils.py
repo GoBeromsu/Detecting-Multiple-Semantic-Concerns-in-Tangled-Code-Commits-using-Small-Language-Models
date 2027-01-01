@@ -69,17 +69,17 @@ def align_paired(frames: dict, key=DEFAULT_PAIR_KEY) -> dict:
     sweep, which shifts every later row, so a positional pair can compare two different
     commits while still passing the equal-length check.
 
-    Rows are keyed by commit plus `key` plus an occurrence index, so the repeated sweeps of
-    one commit stay distinct. When no rows are missing this reproduces the positional
-    pairing exactly, which is why it can be applied to the published results unchanged.
+    Pair on the base seed so a missing prediction cannot shift a later seed into its
+    place. Older timestamped sweeps only have an occurrence index.
     """
     key = list(key)
+    seeded = any("seed" in df for df in frames.values())
     keyed = {}
     for name, df in frames.items():
         df = df.copy()
         df["_commit"] = df["shas"].map(commit_key)
-        df["_repeat"] = df.groupby(["_commit"] + key).cumcount()
-        keyed[name] = df.set_index(["_commit"] + key + ["_repeat"])
+        df["_repeat"] = df["seed"] if seeded else df.groupby(["_commit"] + key).cumcount()
+        keyed[name] = df.set_index(["_commit"] + key + ["_repeat"], verify_integrity=True)
 
     common = None
     for df in keyed.values():
