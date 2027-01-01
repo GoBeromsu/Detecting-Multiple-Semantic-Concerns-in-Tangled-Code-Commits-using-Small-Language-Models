@@ -77,6 +77,7 @@ class RunArguments(argparse.Namespace):
     smoke: bool = False; max_steps: int | None = None; inspect_template: bool = False
     evidence_dir: Path | None = None; verify_adapter: Path | None = None; host_profile: Path | None = None; verify_adapter_path_file: Path | None = None
     no_wandb: bool = False
+    dry_run: bool = False
 
 
 @runtime_checkable
@@ -211,6 +212,7 @@ def parse_args(argv: Sequence[str] | None = None) -> RunArguments:
     parser = argparse.ArgumentParser(description=__doc__)
     _ = parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
     _ = parser.add_argument("--dataset-source", choices=("local", "hub"), default="local")
+    _ = parser.add_argument("--dry-run", action="store_true", help="Preview this run without a GPU or upload")
     _ = parser.add_argument("--smoke", "--smoke-test", dest="smoke", action="store_true")
     _ = parser.add_argument("--max-steps", type=int)
     _ = parser.add_argument("--inspect-template", action="store_true")
@@ -418,6 +420,16 @@ def _upload_adapter(adapter_dir: Path, config: UnslothConfig) -> None:
 
 def run(arguments: RunArguments) -> None:
     config = load_run_config(arguments)
+    if arguments.dry_run:
+        if arguments.verify_adapter is not None:
+            print(f"Verify adapter {arguments.verify_adapter}")
+        elif arguments.inspect_template:
+            print(f"Inspect chat template for {config.model.id}")
+        else:
+            upload = "off" if arguments.smoke else config.hub.adapter_repo
+            print(f"{config.model.id} · data {arguments.dataset_source} · seed {config.training.seed} · "
+                  + f"max length {config.training.max_seq_length} · upload {upload}")
+        return
     if arguments.verify_adapter is not None:
         verify_adapter(arguments.verify_adapter, arguments.config)
         return

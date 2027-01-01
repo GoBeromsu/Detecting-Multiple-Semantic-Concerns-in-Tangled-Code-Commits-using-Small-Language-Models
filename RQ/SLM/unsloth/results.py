@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Protocol, TypeAlias
 
+from RQ.conditions import CONTEXT_SWEEP as CONTEXT_SWEEP, MESSAGE_CONDITIONS as MESSAGE_CONDITIONS
+from RQ.conditions import FULL, PAPER, Conditions
 from utils.eval import calculate_metrics
 from utils.llms.constant import COMMIT_TYPES, DEFAULT_DF_COLUMNS
 
@@ -24,8 +26,6 @@ ProducedCell: TypeAlias = str | int | float | bool | Sequence[str] | None
 
 
 RESULTS_ROOT, TIMESTAMP_FORMAT = Path("results"), "%Y%m%d%H%M%S"
-CONTEXT_SWEEP: Final[list[int]] = [12288, 8192, 4096, 2048, 1024]
-MESSAGE_CONDITIONS: Final[tuple[bool, bool]] = (False, True)
 EXPECTED_SUCCESSFUL_ROWS: Final[int] = 350
 FAILURES_SIDECAR_NAME: Final[str] = "failures.jsonl"
 IDENTITY_FILE_NAME: Final[str] = "run_identity.json"
@@ -281,17 +281,15 @@ def completed_source_rows(
     return tuple(completed)
 
 
-def expected_result_paths(run_directory: Path, *, paper: bool = False) -> tuple[Path, ...]:
+def expected_result_paths(run_directory: Path, *, paper: bool = False, selection: Conditions = ()) -> tuple[Path, ...]:
     """Return the required result paths in deterministic sweep order."""
     return tuple(
         result_path_in_run(run_directory, context_len, with_message)
-        for with_message in MESSAGE_CONDITIONS
-        for context_len in CONTEXT_SWEEP
-        if not paper or with_message or context_len == 12288
+        for with_message, context_len in selection or (PAPER if paper else FULL)
     )
 
 
-def _expected_shas(run_directory: Path, *, paper: bool = False) -> tuple[tuple[str, ...], ...]:
+def _expected_shas(run_directory: Path, *, paper: bool = False, selection: Conditions = ()) -> tuple[tuple[str, ...], ...]:
     """Recover the source SHA order a run was started against."""
     path = run_directory / IDENTITY_FILE_NAME
     if not path.is_file():
@@ -304,6 +302,8 @@ def _expected_shas(run_directory: Path, *, paper: bool = False) -> tuple[tuple[s
         raise FinalizationError("run identity is not an object", path)
     if identity.get("paper", False) is not paper:
         raise FinalizationError("--paper must match the run identity", path)
+    if identity.get("conditions", []) != [list(pair) for pair in selection]:
+        raise FinalizationError("selected conditions must match the run identity", path)
     rows = identity.get("ordered_test_shas")
     if not isinstance(rows, list):
         raise FinalizationError("run identity has no ordered_test_shas", path)
@@ -327,9 +327,7 @@ def _successful_row_count(path: Path, expected_shas: Sequence[Sequence[str]]) ->
         claimed = completed_source_rows(expected_shas, rows)
     except SourceOrderError as error:
         raise FinalizationError("rows do not match the run's test split", path) from error
-    # Certification must not depend on a resume having survived long enough to re-sort the
-    # file. Downstream analysis pairs models by CSV row position, so a cell left in append
-    # order after a repair would compare one model's row against another model's commit.
+    # A resumed file can contain appended rows until the final source-order sort.
     if claimed != tuple(range(len(rows))):
         raise FinalizationError("rows are not in test-split order", path)
     for row in rows:
@@ -348,7 +346,7 @@ def _successful_row_count(path: Path, expected_shas: Sequence[Sequence[str]]) ->
     return len(rows)
 
 
-def finalize_run(run_directory: Path, *, paper: bool = False) -> CanonicalRun:
+def finalize_run(run_directory: Path, *, paper: bool = False, selection: Conditions = ()) -> CanonicalRun:
     """Certify a run from the data itself: all required complete, semantically valid result files.
 
     The failure sidecar is append-only provenance, not a gate. Gating on an empty sidecar
@@ -362,7 +360,7 @@ def finalize_run(run_directory: Path, *, paper: bool = False) -> CanonicalRun:
     failure_path = run_directory / FAILURES_SIDECAR_NAME
     if not failure_path.is_file():
         raise FinalizationError("failure history sidecar is missing", failure_path)
-    expected_shas = _expected_shas(run_directory, paper=paper)
-    result_files = expected_result_paths(run_directory, paper=paper)
+    expected_shas = _expected_shas(run_directory, paper=paper, selection=selection)
+    result_files = expected_result_paths(run_directory, paper=paper, selection=selection)
     successful_rows = sum(_successful_row_count(path, expected_shas) for path in result_files)
     return CanonicalRun(run_directory, result_files, successful_rows)

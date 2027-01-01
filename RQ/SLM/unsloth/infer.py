@@ -19,12 +19,11 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     __package__ = "RQ.SLM.unsloth"
 
+from RQ.conditions import FULL, PAPER, show_plan
 from RQ.SLM.unsloth.results import (
-    CONTEXT_SWEEP,
     FAILURES_SIDECAR_NAME,
     IDENTITY_FILE_NAME,
     JSON_DECODER,
-    MESSAGE_CONDITIONS,
     CanonicalRun,
     FailureRecord,
     InferenceResult,
@@ -104,6 +103,7 @@ def run_identity(options: EvaluationOptions, expected_shas: Sequence[tuple[str, 
                 (Path(__file__).resolve().parents[2] / "main.py").read_bytes()
             ).hexdigest(),
             **({"paper": True} if options.paper else {}),
+            **({"conditions": options.selection} if options.selection else {}),
             "contexts": list(options.contexts),
             "data_source": options.data_source,
             "max_new_tokens": options.max_new_tokens,
@@ -249,14 +249,6 @@ def _append_failure(path: Path, failure: FailureRecord) -> None:
         _ = handle.write(json.dumps(failure.as_json_record(), ensure_ascii=False) + "\n")
 
 
-def _is_canonical(options: EvaluationOptions) -> bool:
-    return (
-        options.limit is None
-        and options.contexts == tuple(CONTEXT_SWEEP)
-        and options.message_conditions == MESSAGE_CONDITIONS
-    )
-
-
 def run_evaluation(
     options: EvaluationOptions, started_at: datetime | None = None
 ) -> EvaluationOutcome:
@@ -320,71 +312,68 @@ def run_evaluation(
     # The first generate() in a process pays one-off CUDA/kernel initialisation (~40 s on the
     # 27B paper runs, against ~2 s per row), so one untimed call precedes the first timed row.
     warmed_up = False
-    for with_message in options.message_conditions:
+    for with_message, context_len in options.conditions:
         system_prompt = get_prompt_by_type("Zero-shot", include_message=with_message)
-        for context_len in options.contexts:
-            if options.paper and not with_message and context_len != 12288:
+        path = result_path_in_run(run_directory, context_len, with_message)
+        result_files.append(path)
+        completed = _prepare_csv(path, options.resume, expected_shas)
+        commits = _render_commits(selected_rows, context_len, with_message)
+        for row_index in range(len(selected_rows)):
+            if row_index in completed:
                 continue
-            path = result_path_in_run(run_directory, context_len, with_message)
-            result_files.append(path)
-            completed = _prepare_csv(path, options.resume, expected_shas)
-            commits = _render_commits(selected_rows, context_len, with_message)
-            for row_index in range(len(selected_rows)):
-                if row_index in completed:
-                    continue
-                row = selected_rows[row_index]
-                request = GenerationRequest(
-                    system_prompt=system_prompt,
-                    commit=commits[row_index],
-                    seed=options.seed + row_index,
-                    temperature=options.temperature,
-                    max_new_tokens=options.max_new_tokens,
-                )
-                if not warmed_up:
-                    warmed_up = True
-                    try:
-                        _ = backend.generate(request)
-                    except (GenerationError, ModelOutputError):
-                        pass  # Discarded either way; the timed call below records any failure.
+            row = selected_rows[row_index]
+            request = GenerationRequest(
+                system_prompt=system_prompt,
+                commit=commits[row_index],
+                seed=options.seed + row_index,
+                temperature=options.temperature,
+                max_new_tokens=options.max_new_tokens,
+            )
+            if not warmed_up:
+                warmed_up = True
                 try:
-                    started_row = perf_counter()
-                    labels = backend.generate(request)
-                    inference_time = perf_counter() - started_row
-                except (GenerationError, ModelOutputError) as error:
-                    _append_failure(
-                        failure_path,
-                        FailureRecord(
-                            row_index=row_index,
-                            shas=_string_tuple(row.shas),
-                            context_len=context_len,
-                            with_message=with_message,
-                            error_type=type(error).__name__,
-                            error_message=str(error),
-                            raw_output=getattr(error, "raw_output", None),
-                        ),
-                    )
-                    # One bad row costs one row: record it and keep the sweep moving.
-                    # `--resume` re-attempts exactly the rows missing from this CSV.
-                    failure_count += 1
-                    continue
-                _append_result(
-                    path,
-                    InferenceResult(
-                        predicted_types=labels,
-                        actual_types=_string_tuple(row.types),
-                        inference_time=inference_time,
+                    _ = backend.generate(request)
+                except (GenerationError, ModelOutputError):
+                    pass  # Discarded either way; the timed call below records any failure.
+            try:
+                started_row = perf_counter()
+                labels = backend.generate(request)
+                inference_time = perf_counter() - started_row
+            except (GenerationError, ModelOutputError) as error:
+                _append_failure(
+                    failure_path,
+                    FailureRecord(
+                        row_index=row_index,
                         shas=_string_tuple(row.shas),
                         context_len=context_len,
                         with_message=with_message,
+                        error_type=type(error).__name__,
+                        error_message=str(error),
+                        raw_output=getattr(error, "raw_output", None),
                     ),
                 )
-            if options.resume:
-                _sort_into_source_order(path, expected_shas)
+                # One bad row costs one row: record it and keep the sweep moving.
+                # `--resume` re-attempts exactly the rows missing from this CSV.
+                failure_count += 1
+                continue
+            _append_result(
+                path,
+                InferenceResult(
+                    predicted_types=labels,
+                    actual_types=_string_tuple(row.types),
+                    inference_time=inference_time,
+                    shas=_string_tuple(row.shas),
+                    context_len=context_len,
+                    with_message=with_message,
+                ),
+            )
+        if options.resume:
+            _sort_into_source_order(path, expected_shas)
     # Certify only a gap-free canonical sweep. With residual failures the results already on
     # disk stay valid, so report them and let `--resume` fill the gaps before `--verify-only`.
     canonical = (
         finalize_run(run_directory, paper=options.paper)
-        if _is_canonical(options) and failure_count == 0
+        if options.limit is None and options.conditions in (FULL, PAPER) and failure_count == 0
         else None
     )
     return EvaluationOutcome(run_directory, tuple(result_files), failure_count, canonical)
@@ -392,13 +381,15 @@ def run_evaluation(
 
 def verify_run(options: VerifyOptions) -> CanonicalRun:
     """Certify an existing run without importing or allocating the ML stack."""
-    return finalize_run(options.run_directory, paper=options.paper)
+    return finalize_run(options.run_directory, paper=options.paper, selection=options.selection)
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
     """Run evaluation or GPU-free result verification from the command line."""
     command = parse_command(arguments)
     match command:
+        case EvaluationOptions(dry_run=True):
+            show_plan(model_display_name(command.adapter_path), command.seed, command.conditions, command.limit)
         case EvaluationOptions():
             outcome = run_evaluation(command)
             if outcome.failure_count:
