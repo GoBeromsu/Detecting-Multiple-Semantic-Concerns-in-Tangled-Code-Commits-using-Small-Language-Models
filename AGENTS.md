@@ -26,14 +26,18 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 
 ## Results and versions
 
-`results/` holds only the results that the current manuscript reports:
+`main` tracks the latest reviewed replication package. Keep one active result set in `results/` and check it against the manuscript before submission.
 
 - `results/gpt/`, `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/` hold three repeated runs per model and their `avg_result/` aggregates.
 - `results/analysis/RQ1` to `RQ4` are generated from these by `RQ/analysis/run.py`.
 - `supplementary/` holds seven tables copied by hand from `results/analysis/RQ1` to `RQ3`. No script writes them, so copy them again whenever their sources change. Each file must stay byte-identical to its source (for example, `supplementary/performance_summary.csv` and `results/analysis/RQ1/pf_summary/performance_summary.csv`).
 - The other folders in `results/analysis/` are dataset diagnostics from `datasets/scripts/`. They do not read model outputs.
 
-When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. All models use the run seed (42, 1000042 or 2000042) plus the zero-based row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
+Within a revision, replace the active results in place. Preserve earlier runs through Git history and link the previous commit and the results PR in the draft release notes. Record what changed in the inputs, runs, analysis and reproduction commands.
+
+Reserve release tags for milestones such as the dissertation, initial submission and each submitted revision. A rerun, seed change or refactor within a revision needs no new tag.
+
+Folder names carry only the model name. Each run records its settings in `run_identity.json`. All models use the run seed (42, 1000042 or 2000042) plus the zero-based row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
 
 The arXiv v1 and v3 releases also cover EMSE R0 and R1. `arxiv-v1-results` is a data tag. `emse-r2` is a draft until submission.
 
