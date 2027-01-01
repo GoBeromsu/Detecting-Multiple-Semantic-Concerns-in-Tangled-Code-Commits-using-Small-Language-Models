@@ -11,7 +11,7 @@ Replication package for the preprint **[Detecting Multiple Semantic Concerns in 
 | **Model** | [`Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter`](https://huggingface.co/Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter) (LoRA adapter) |
 | **License** | MIT |
 
-Until the paper completes peer review, please cite the arXiv version ([citation](#citation)). This repository tracks the **revised manuscript**, whose primary SLM is Qwen3.6-27B; the arXiv v1 preprint reports the earlier Qwen3-14B configuration, which is kept here unchanged for provenance.
+Until the paper completes peer review, please cite the arXiv version ([citation](#citation)). This repository tracks the **revised manuscript**, whose primary SLM is Qwen3.6-27B; the arXiv v1 preprint reports the earlier Qwen3-14B configuration, available through the historical tags.
 
 ## Overview
 
@@ -24,12 +24,12 @@ The package contains everything needed to reproduce the study end to end:
 3. **Analysis** — one dispatcher covering RQ1–RQ4 with statistics and figures (`RQ/analysis/`)
 4. **Exploration** — a Streamlit dashboard over the raw prediction CSVs (`app.py`, `visual_eval/`)
 
-### Two model paths in this repository
+### Earlier versions
 
 | Path | Model | Status | Results |
 |------|-------|--------|---------|
 | **Current manuscript** | Qwen3.6-27B + LoRA (BF16, Unsloth), trained on a single local workstation GPU | [R2 inference](#corrected-paper-sweep-r2) | `results/gpt/`, `results/Qwen3.6-27B/`, `results/Qwen3.6-27B-LoRA/` |
-| **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Frozen — scripts are hash-locked and must stay byte-identical | Tag [`arxiv-v1-results`](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/arxiv-v1-results/results): `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
+| **arXiv v1** | Qwen3-14B + LoRA, trained on Sheffield's Stanage HPC (A100/H100) | Code at `arxiv-v1` | Tag [`arxiv-v1-results`](https://github.com/GoBeromsu/Detecting-Multiple-Semantic-Concerns-in-Tangled-Code-Commits-using-Small-Language-Models/tree/arxiv-v1-results/results): `results/gpt/`, `results/Qwen/`, `results/Qwen3-14B-LoRA/` |
 
 `results/` holds only the current results. `results/analysis/` is regenerated from `RQ/analysis/config.yaml`; `supplementary/` mirrors the generated summaries. The `arxiv-v1-results` tag stores the 14B result files, but its analysis config selects the 27B arm. To reproduce the arXiv v1 analysis, use a separate clone at the `arxiv-v1` tag with its own environment, and copy the three 14B directories in from `arxiv-v1-results`:
 
@@ -146,11 +146,11 @@ RQ1–RQ3 use paired Wilcoxon signed-rank tests on aligned rows. The [supplement
 - **GPT-4.1** — OpenAI API baseline, zero-shot
 - **Qwen3.6-27B** — base SLM, zero-shot
 - **Qwen3.6-27B-LoRA** — fine-tuned SLM reported in the current manuscript (rank=32, alpha=48, dropout=0.05, BF16, unmerged PEFT adapter), released as [`Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter`](https://huggingface.co/Berom0227/Semantic-Concern-SLM-Qwen3.6-27B-adapter)
-- **Qwen3-14B / Qwen3-14B-LoRA** — the arXiv v1 arm (rank=32, alpha=48), retained unchanged
+- **Qwen3-14B / Qwen3-14B-LoRA** — the arXiv v1 arm (rank=32, alpha=48), archived by tag
 
 ### Qwen3.6-27B (current)
 
-Full flags, memory-qualification ladder, and evidence requirements are in [`RQ/SLM/README.md`](RQ/SLM/README.md). Highlights:
+Full flags, memory-qualification ladder, and evidence requirements are in [`RQ/SLM/unsloth/RUNBOOK.md`](RQ/SLM/unsloth/RUNBOOK.md). Highlights:
 
 - `Qwen/Qwen3.6-27B` pinned at revision `6a9e13bd6fc8f0983b9b99948120bc37f49c13e9`, text tower only, configured by `RQ/SLM/unsloth/configs/qwen3_6_27b.yml`
 - BF16 end to end — 4-bit, 8-bit, `adamw_8bit`, `flash_attention_2`, left padding, packing, and `device_map: auto` are rejected by config validation
@@ -162,16 +162,6 @@ Full flags, memory-qualification ladder, and evidence requirements are in [`RQ/S
 uv sync --frozen --python 3.12 --extra local-gpu
 python -m RQ.SLM.unsloth.train --config RQ/SLM/unsloth/configs/qwen3_6_27b.yml
 ```
-
-### Qwen3-14B (arXiv v1)
-
-```bash
-python RQ/SLM/train.py --config RQ/SLM/configs/qwen.yml
-python RQ/SLM/infer.py
-python RQ/SLM/convert_to_gguf.py --model qwen
-```
-
-These three scripts and the Stanage SLURM job scripts under `scripts/hpc/stanage-slurm/` are hash-locked in `__test__/fixtures/slm/protected-files.sha256` so the earlier pipeline stays byte-identical.
 
 ## Citation
 

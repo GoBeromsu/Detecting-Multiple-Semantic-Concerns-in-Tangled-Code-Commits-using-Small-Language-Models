@@ -1,21 +1,10 @@
-# RQ/SLM: two independent model paths
+# RQ/SLM · Qwen3.6-27B
 
-This folder holds two separate fine-tuning paths. They share no configs and do not import each other. Most mistakes here come from mixing them, so check which path a file belongs to before you change it.
-
-## Qwen3-14B path (arXiv v1)
-
-- Files: `train.py`, `infer.py`, `convert_to_gguf.py`, configs `configs/{qwen,phi,gpt_oss}.yml`, `sweep.yaml` and `deepspeed.json`.
-- This path produced the arXiv v1 results on the Sheffield Stanage cluster (A100 and H100). It stays for reproducibility. Its results are at tag `arxiv-v1-results`.
-- Keep `train.py`, `infer.py` and `convert_to_gguf.py` byte-identical. `__test__/fixtures/slm/protected-files.sha256` checks their hashes and `__test__/test_slm_legacy_contract.py` checks their structure.
-- Run the files as scripts, for example `python RQ/SLM/train.py --config RQ/SLM/configs/qwen.yml`.
-
-## Qwen3.6-27B path (current manuscript, `unsloth/`)
-
-- Run the modules with `python -m RQ.SLM.unsloth.{train,infer,memory}`. `unsloth/RUNBOOK.md` gives the host setup and training procedure.
-- For the inference that the paper reports, follow "Corrected paper sweep (R2)" in `README.md`, not section 12 of the runbook. The paper uses `--paper` (six conditions). The runbook describes the default sweep of ten conditions, and its retry advice does not apply to the paper runs: each LoRA repeat keeps its 12 rejected outputs in `failures.jsonl`, with no retry.
+- Run `python -m RQ.SLM.unsloth.{train,infer,memory}`. See `unsloth/RUNBOOK.md` for the host workflow and the root README for the six R2 inference conditions.
+- The three seeds produced 12, 12 and 3 LoRA rejections. Keep these in `failures.jsonl` without retries when reproducing R2.
 - `unsloth/configs/qwen3_6_27b.yml` is the only training config. Host facts are in `configs/hosts/blackwell-rtx-pro-6000.yml`.
 - Training uses Unsloth. Evaluation uses Transformers with PEFT. The adapter stays unmerged, and there is no GGUF file.
-- Training ran on one local NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition GPU. `configs/hosts/blackwell-rtx-pro-6000.yml` records that host, and `preflight.py` checks the hostname recorded in the probe JSON before training. The R2 paper inference ran on an RTX PRO 6000 Blackwell Server Edition GPU, and inference has no hostname check. Do not pool latencies from the two hosts. Stanage cannot run this path.
+- The seeded runs used the same RTX PRO 6000 Blackwell Max-Q Workstation as training. Keep timings from other hosts separate.
 
 | Module | Role |
 |--------|------|
@@ -46,7 +35,7 @@ The code enforces these. Do not weaken them, because the reported results depend
 
 ### Status
 
-The CPU parts (config, preflight, data, adapter, results, orchestration) are covered by `__test__/unsloth/`. Training ran on the Max-Q Workstation host, and the R2 paper inference sweep ran on the Server Edition host. The sweep produced three repeated runs each under `results/Qwen3.6-27B/` and `results/Qwen3.6-27B-LoRA/`, aggregated into `avg_result/`. Each LoRA run records `adapter_sha256` and `config_sha256` in `run_identity.json`. Inference uses seed 42 plus the row index.
+The CPU tests live in `__test__/unsloth/`. Each LoRA run records adapter and config hashes in `run_identity.json`.
 
 A full training run uploads its adapter to Hugging Face when it finishes, so ask the author before you start one.
 
@@ -54,5 +43,4 @@ Every new full training run still needs the memory gate. `--smoke` and `--inspec
 
 ### Keep these choices
 
-- Do not point 27B tooling at the 14B configs, or the reverse.
 - Do not add CLI overrides for learning rate, rank, alpha, device index or maximum sequence length. The small CLI is intentional, so that every run uses the recorded config.

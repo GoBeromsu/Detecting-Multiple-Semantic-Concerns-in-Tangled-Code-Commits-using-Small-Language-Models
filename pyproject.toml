@@ -39,13 +39,7 @@ dev = [
     "streamlit>=1.28.0",
     "matplotlib",
     "seaborn",
-    "llama-cpp-python>=0.2.79",
     "pytest>=7.4.0",
-]
-hpc = [
-
-    "hf_transfer>=0.1.6",
-    "sentencepiece>=0.1.99",
 ]
 local-gpu = [
     "torch; sys_platform == 'linux' and platform_machine == 'x86_64'",

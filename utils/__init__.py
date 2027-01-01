@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .eval import calculate_metrics
-    from .llms import api_call, get_models, load_model
+    from .llms import api_call
     from .model import get_prediction, load_model_and_tokenizer
 
 
@@ -16,8 +16,6 @@ __all__ = [
     "load_model_and_tokenizer",
     "get_prediction",
     # Unified LLM interfaces
-    "get_models",
-    "load_model",
     "api_call",
     # Evaluation utilities
     "calculate_metrics",
@@ -38,14 +36,6 @@ def __getattr__(name: str) -> FunctionType:
         from .model import get_prediction
 
         return _cache_export(name, get_prediction)
-    if name == "get_models":
-        from .llms import get_models
-
-        return _cache_export(name, get_models)
-    if name == "load_model":
-        from .llms import load_model
-
-        return _cache_export(name, load_model)
     if name == "api_call":
         from .llms import api_call
 

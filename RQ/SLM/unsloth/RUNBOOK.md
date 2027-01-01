@@ -51,7 +51,7 @@ pressure are **setup items, not gates** — see §4a.
 ## 1. Preconditions (on Mac, before ssh)
 
 - [ ] `pytest __test__/unsloth/` green (all 12 test files).
-- [ ] `pytest __test__/` green (legacy 14B contract untouched).
+- [ ] `pytest __test__/` green.
 - [ ] `basedpyright RQ/SLM/unsloth/` reports 0 errors / 0 warnings.
 - [ ] `git status --short --branch` clean on `main`, carrying both `41263f4` (wandb
       project/run-name wiring — without it the run lands in the wrong project under an

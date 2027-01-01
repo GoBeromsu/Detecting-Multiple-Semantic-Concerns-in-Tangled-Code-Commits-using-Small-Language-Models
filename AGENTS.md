@@ -10,13 +10,12 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 ├── app.py                     # Streamlit app that runs and inspects evaluations (uses visual_eval/)
 ├── RQ/
 │   ├── GPT/infer.py           # GPT-4.1 zero-shot inference -> results/gpt/
-│   ├── SLM/                   # two model paths, see RQ/SLM/AGENTS.md
+│   ├── SLM/                   # Qwen3.6-27B, see RQ/SLM/AGENTS.md
 │   ├── analysis/              # RQ1-4 analysis, see RQ/analysis/AGENTS.md
 │   └── main.py                # token-truncation helper, not the analysis entry point
 ├── datasets/                  # dataset pipeline, see datasets/AGENTS.md
 ├── utils/                     # metrics, prompts, LLM clients
 ├── visual_eval/               # Streamlit components
-├── scripts/hpc/stanage-slurm/ # Stanage SLURM jobs for the arXiv v1 14B path
 ├── scripts/blackwell/         # helpers for the local 27B GPU host
 ├── results/                   # model outputs and generated analysis
 ├── supplementary/             # copies of the generated mean and CI tables
@@ -34,9 +33,9 @@ Reviewers and readers use this repository to check the numbers in the paper. A w
 - `supplementary/` holds seven tables copied by hand from `results/analysis/RQ1` to `RQ3`. No script writes them, so copy them again whenever their sources change. Each file must stay byte-identical to its source (for example, `supplementary/performance_summary.csv` and `results/analysis/RQ1/pf_summary/performance_summary.csv`).
 - The other folders in `results/analysis/` are dataset diagnostics from `datasets/scripts/`. They do not read model outputs.
 
-When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. GPT inference uses seed 42. Qwen inference uses seed 42 plus the row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
+When results change, replace the current set and tag the previous state. Do not keep an old result set next to the new one, because readers cannot tell which one the paper uses. Folder names carry only the model name. Each run records its settings in `run_identity.json`. All models use the run seed (42, 1000042 or 2000042) plus the zero-based row index. The number 43 is the seed for tangled-commit sampling in `datasets/`. The train and test repository split itself is deterministic.
 
-Each milestone has a git tag and a GitHub release. Two exceptions: `arxiv-v1-results` is a tag without a release, and `emse-r2` exists only as a draft release until submission.
+The arXiv v1 and v3 releases also cover EMSE R0 and R1. `arxiv-v1-results` is a data tag. `emse-r2` is a draft until submission.
 
 | Tag | Milestone |
 |-----|-----------|
@@ -47,12 +46,12 @@ Each milestone has a git tag and a GitHub release. Two exceptions: `arxiv-v1-res
 | `arxiv-v1-results` | Last commit that holds the Qwen3-14B result folders |
 | `emse-r2` | Second EMSE revision. The release is a draft, and GitHub creates the tag when the draft is published at submission |
 
-To rerun the arXiv v1 analysis, follow "Two model paths" in `README.md`. Use a separate clone at tag `arxiv-v1` with its own environment. Do not run it with the `.venv` of this checkout: its editable install imports `RQ` from this checkout, so the run silently analyses the current 27B results.
+To rerun the arXiv v1 analysis, follow "Earlier versions" in `README.md`. Use a separate clone at tag `arxiv-v1` with its own environment. Do not run it with the `.venv` of this checkout: its editable install imports `RQ` from this checkout, so the run silently analyses the current 27B results.
 
 ## Commands
 
 ```bash
-uv sync --extra dev                    # dependencies (other extras: hpc, local-gpu)
+uv sync --extra dev                    # dependencies (GPU host: --extra local-gpu)
 uv run pytest __test__/ -q             # CPU-only test suite, same as CI
 uv run python RQ/analysis/run.py --all # regenerate results/analysis/
 streamlit run app.py                   # Streamlit evaluation app
@@ -69,7 +68,7 @@ A change is done when the check for its type passes:
 ## Rules
 
 - Do not edit `results/` or `results/analysis/` by hand. Regenerate them with the inference scripts or `run.py`, so that every number traces to code.
-- Keep `RQ/SLM/train.py`, `RQ/SLM/infer.py`, `RQ/SLM/convert_to_gguf.py` and the eight `scripts/hpc/stanage-slurm/*.sh` files byte-identical. They reproduce the arXiv v1 results, and `__test__/fixtures/slm/protected-files.sha256` fails the tests if they change.
+- The historical 14B pipeline and Stanage jobs remain available through the tags above.
 - Python is pinned to 3.12, but the package floor is 3.10. Do not use syntax that needs 3.11 or later, such as `type X = ...` statements.
 - `RQ/SLM/unsloth/` must have 0 errors and 0 warnings under basedpyright, without `Any` or `# type: ignore`. Use `cast` only after a runtime check that proves the type, as `_memory_worker.py` does.
 - `README.md` is the public front door. It carries the paper link, the authors, the Sheffield attribution and the citation. Update it in the same change when results, paths or tags change.
