@@ -48,3 +48,18 @@ def test_failed_request_adds_no_score(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="row 0"):
         infer.measure_performance(infer.MODEL_NAME, data, "prompt", path, 1024, True, 42)
     assert not path.exists()
+
+
+def test_explicit_budgets_reproduce_the_paper_and_preview_a_single_run(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(sys, "argv", ["gpt", "--paper"])
+    original = infer.parse_args()
+    monkeypatch.setattr(sys, "argv", [
+        "gpt", "--with-message", "12288", "8192", "4096", "2048", "1024", "--without-message", "12288",
+    ])
+    explicit = infer.parse_args()
+    assert explicit.paper and explicit.conditions == original.conditions
+    monkeypatch.setattr(infer, "load_dataset", lambda *a, **kw: pytest.fail("dataset request"))
+    monkeypatch.setattr(sys, "argv", ["gpt", "--dry-run", "--without-message", "12288", "--results-dir", str(tmp_path)])
+    infer.main()
+    assert capsys.readouterr().out.splitlines()[1:] == ["  msg0/12288_zs.csv"]
+    assert not list(tmp_path.iterdir())

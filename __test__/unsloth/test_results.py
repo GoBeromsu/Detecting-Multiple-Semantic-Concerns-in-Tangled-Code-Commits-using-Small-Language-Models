@@ -103,6 +103,7 @@ def test_sweep_and_schema_constants_match_strict_contract() -> None:
     assert MESSAGE_CONDITIONS == (False, True)
     assert STRICT_RESPONSE_SCHEMA["required"] == ["types"]
     assert STRICT_RESPONSE_SCHEMA["additionalProperties"] is False
+    assert COMMIT_TYPES == ["docs", "test", "ci", "build", "refactor", "feat", "fix"]
     assert items["enum"] is COMMIT_TYPES
     assert items["enum"] == COMMIT_TYPES
     assert types_schema["minItems"] == 1
@@ -168,8 +169,13 @@ def test_inference_result_when_serialized_uses_shared_column_order_and_metrics()
     row = result.as_csv_row()
 
     # Then: shared columns and legacy seven-label metrics are preserved.
+    assert DEFAULT_DF_COLUMNS == [
+        "predicted_types", "actual_types", "inference_time", "shas", "precision", "recall",
+        "f1", "exact_match", "hamming_loss", "context_len", "with_message", "concern_count",
+    ]
     assert list(row) == DEFAULT_DF_COLUMNS
-    assert json.loads(row["predicted_types"]) == ["fix", "feat"]
+    assert row["predicted_types"] == '["fix", "feat"]'
+    assert row["actual_types"] == '["fix", "test"]'
     assert json.loads(row["shas"]) == ["abc", "def"]
     assert row["precision"] == 0.5
     assert row["recall"] == 0.5

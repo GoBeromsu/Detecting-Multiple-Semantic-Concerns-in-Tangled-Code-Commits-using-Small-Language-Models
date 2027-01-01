@@ -5,22 +5,15 @@ Compares performance between GPT-4.1, Qwen, and Qwen Fine-tuned models.
 Analyzes cases where models disagree and their prediction patterns.
 """
 
-import pandas as pd
-import json
 import ast
-import yaml
-from pathlib import Path
-import argparse
+import json
 from datetime import datetime
 
-from . import PROJECT_ROOT, ANALYSIS_OUTPUT_DIR, CONFIG_PATH
+import pandas as pd
+
+from .. import output_options, read_models
 from ..stats_utils import align_paired
-
-
-def load_config():
-    """Load configuration from config.yaml"""
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+from . import ANALYSIS_OUTPUT_DIR
 
 
 def parse_json_types(type_str: str) -> list:
@@ -252,148 +245,17 @@ def generate_comprehensive_analysis(analysis: pd.DataFrame) -> dict:
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Compare performance between LLM, SLM, and Fine-tuned SLM models"
+    out = output_options(ANALYSIS_OUTPUT_DIR / "pf_model_comparison").output_dir
+    aligned = align_paired(read_models(roles=True))
+    dataset = create_comparison_dataset(
+        preprocess_model_results(aligned["LLM"], "LLM"),
+        preprocess_model_results(aligned["SLM"], "SLM"),
+        preprocess_model_results(aligned["Fine-tuned SLM"], "Fine_tuned_SLM"),
     )
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-    parser.add_argument(
-        "--use-config",
-        action="store_true",
-        default=True,
-        help="Use config.yaml for model configuration",
-    )
-
-    args = parser.parse_args()
-
-    # Load configuration
-    config = load_config()
-    script_config = config["rq1"]["scripts"]["model_comparison_analysis"]
-
-    print("📊 Loading model results...")
-
-    # Load model results from config
-    raw_results = {}
-    model_paths = {}
-
-    for model_name, model_config in script_config["models"].items():
-        csv_path = PROJECT_ROOT / model_config["csv_path"]
-        model_paths[model_name] = csv_path
-
-        print(f"  {model_name}: {csv_path}")
-
-        if not csv_path.exists():
-            raise FileNotFoundError(f"CSV file not found: {csv_path}")
-
-        # Load results with simplified model names for processing
-        simple_name = model_name.replace(" ", "_").replace("-", "_")
-        raw_results[simple_name] = pd.read_csv(csv_path)
-
-    # This comparison reads model A's row i against model B's row i, so the frames have to
-    # be restricted to the commits all three actually answered before they are lined up.
-    aligned = align_paired(raw_results)
-    model_results = {
-        name: preprocess_model_results(df, name) for name, df in aligned.items()
-    }
-
-    # Extract the specific model DataFrames
-    llm_df = model_results["LLM"]
-    slm_df = model_results["SLM"]
-    ft_slm_df = model_results["Fine_tuned_SLM"]
-
-    print(
-        f"✅ Loaded results: LLM({len(llm_df)}), SLM({len(slm_df)}), Fine-tuned SLM({len(ft_slm_df)})"
-    )
-
-    # Create comparison dataset
-    dataset = create_comparison_dataset(llm_df, slm_df, ft_slm_df)
-    print(f"📈 Generated dataset with {len(dataset)} samples")
-
-    # Analyze performance patterns
-    analysis = analyze_performance_patterns(dataset)
-    print(f"📊 Added performance analysis columns")
-
-    # Generate comprehensive JSON analysis
-    comprehensive_analysis = generate_comprehensive_analysis(analysis)
-    print(f"🔍 Generated comprehensive analysis")
-
-    # Set output directory
-    if args.output_dir:
-        output_dir = Path(args.output_dir)
-    else:
-        output_dir = ANALYSIS_OUTPUT_DIR / "pf_model_comparison"
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Save results
-    dataset_csv_path = output_dir / "model_comparison_dataset.csv"
-    analysis_json_path = output_dir / "model_comparison_analysis.json"
-
-    dataset.to_csv(dataset_csv_path, index=False)
-
-    # Save comprehensive analysis as JSON
-    with open(analysis_json_path, "w", encoding="utf-8") as f:
-        json.dump(comprehensive_analysis, f, indent=2, ensure_ascii=False)
-
-    # Print key findings from JSON analysis
-    print("\n=== 🎯 COMPREHENSIVE ANALYSIS SUMMARY ===")
-
-    # 1. Complete Miss Statistics
-    stats = comprehensive_analysis["complete_miss_statistics"]
-    print(f"\n📊 Complete Miss Statistics (out of {stats['total_samples']} samples):")
-    print(
-        f"  LLM: {stats['LLM']['complete_misses']} ({stats['LLM']['percentage']:.1f}%) - Best performer"
-    )
-    print(
-        f"  SLM: {stats['SLM']['complete_misses']} ({stats['SLM']['percentage']:.1f}%) - Worst performer"
-    )
-    print(
-        f"  Fine-tuned SLM: {stats['FineTuned_SLM']['complete_misses']} ({stats['FineTuned_SLM']['percentage']:.1f}%) - Middle performer"
-    )
-
-    # 2. Common failures
-    common = comprehensive_analysis["common_failures"]["all_models_missed"]
-    print(
-        f"\n🔴 All 3 Models Failed: {common['count']} cases ({common['percentage']:.1f}%)"
-    )
-    if common["examples"]:
-        print("  Examples:")
-        for i, example in enumerate(common["examples"][:3]):
-            print(f"    {i+1}. Actual: {example['actual_types']}")
-            print(
-                f"       LLM→{example['LLM_prediction']}, SLM→{example['SLM_prediction']}, FT→{example['FineTuned_SLM_prediction']}"
-            )
-
-    # 3. Unique patterns
-    unique = comprehensive_analysis["unique_model_patterns"]
-    llm_failures = unique["llm_unique_failures"]
-    llm_successes = unique["llm_unique_successes"]
-
-    print(f"\n🎯 Model-Specific Patterns:")
-    print(
-        f"  LLM failed, SLMs succeeded: {llm_failures['count']} cases ({llm_failures['percentage']:.1f}%)"
-    )
-    print(
-        f"  SLMs failed, LLM succeeded: {llm_successes['count']} cases ({llm_successes['percentage']:.1f}%)"
-    )
-
-    # 4. Difficulty rankings (top 3 for each model)
-    print(f"\n🏆 Most Difficult Label Combinations (Top 3 per model):")
-    rankings = comprehensive_analysis["difficulty_rankings"]
-
-    for model_name in ["LLM", "SLM", "FineTuned_SLM"]:
-        print(f"  {model_name}:")
-        model_ranking = rankings[model_name][:3]
-        for i, entry in enumerate(model_ranking):
-            labels = entry["label_combination"]
-            count = entry["miss_count"]
-            print(f"    {i+1}. {labels} ({count} misses)")
-
-    print(f"\n💾 Results saved to:")
-    print(f"  📄 Dataset (CSV): {dataset_csv_path}")
-    print(f"  📋 Analysis (JSON): {analysis_json_path}")
-    print(
-        f"\n🔍 For detailed analysis, check the JSON file with complete data and examples."
-    )
+    analysis = generate_comprehensive_analysis(analyze_performance_patterns(dataset))
+    dataset.to_csv(out / "model_comparison_dataset.csv", index=False)
+    with (out / "model_comparison_analysis.json").open("w", encoding="utf-8") as f:
+        json.dump(analysis, f, indent=2, ensure_ascii=False)
 
 
 if __name__ == "__main__":

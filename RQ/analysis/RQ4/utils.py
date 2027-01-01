@@ -8,6 +8,7 @@ Provides shared functionality for efficiency analysis scripts:
 - add_boxplot_legend: Add standard legend to boxplot
 """
 
+import argparse
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,10 +16,35 @@ from pathlib import Path
 import pandas as pd
 from scipy import stats
 
+from .. import output_options
 from ..plot_utils import COLORS, PLOT_STYLE
 from ..stats_utils import detect_outliers_iqr
+from . import ANALYSIS_OUTPUT_DIR
 
 P_VALUE_THRESHOLD = 0.05
+
+
+def load_inputs(folder, columns):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("csv_files", nargs="+", help="Input predictions")
+    args = output_options(ANALYSIS_OUTPUT_DIR / folder, parser, mixed=True)
+    df, outliers = load_csv([Path(f) for f in args.csv_files], columns)
+    return args, df, outliers
+
+
+def save_correlation(args, df, outliers, column, name, filename, extra=None):
+    correlation, p_value = pearson_correlation(df, column)
+    save_json(
+        output_path=args.output_dir / filename,
+        analysis_type=f"efficiency_{name}_correlation",
+        input_files=args.csv_files,
+        correlation=correlation,
+        p_value=p_value,
+        outlier_info=outliers,
+        inference_time_stats=df["inference_time"].agg(["mean", "std", "min", "max"]).to_dict(),
+        sample_size=len(df),
+        extra_data=extra,
+    )
 
 
 def load_csv(
@@ -113,8 +139,8 @@ def add_boxplot_legend(ax, loc: str = "lower right") -> None:
         ax: Matplotlib axes
         loc: Legend location (default: lower right)
     """
-    from matplotlib.patches import Patch
     from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
 
     legend_elements = [
         Patch(

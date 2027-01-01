@@ -4,17 +4,19 @@ Efficiency Analysis: Concern Count and Input Tokens vs Inference Time
 Analyzes correlations between concern count, input tokens, and inference time.
 """
 
-import argparse
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
 
-from ..plot_utils import COLORS, GROUP_COLORS, PLOT_STYLE, boxplot_style, setup_plot_style
-from . import ANALYSIS_OUTPUT_DIR
-from .utils import load_csv, save_json
+from ..plot_utils import (
+    COLORS,
+    GROUP_COLORS,
+    PLOT_STYLE,
+    boxplot_style,
+    setup_plot_style,
+)
+from .utils import load_inputs, save_json
 
 BOX_WIDTH = 0.15
 
@@ -42,6 +44,9 @@ def create_grouped_boxplot(
     Returns:
         Path to saved plot.
     """
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Patch
+
     setup_plot_style()
 
     unique_x = sorted(df[x_col].unique())
@@ -142,50 +147,25 @@ def generate_summary_stats(df: pd.DataFrame) -> dict:
     }
 
 
-def print_results(stats: dict) -> None:
-    """Print analysis results to console."""
-    print(f"\nAnalysis Results:")
-    print(f"- Sample size: {stats['sample_size']}")
-    print(f"\nCorrelations (Pearson r):")
-    print(f"- tokens <-> time: {stats['correlations']['tokens_time']:.3f}")
-    print(f"- concern <-> time: {stats['correlations']['concern_time']:.3f}")
-    print(f"- tokens <-> concern: {stats['correlations']['tokens_concern']:.3f}")
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Correlation analysis: concern count, input tokens vs inference time"
+    args, df, outlier_info = load_inputs(
+        "ef_concern_count_input_tokens", ["context_len", "inference_time", "concern_count"]
     )
-    parser.add_argument("csv_files", nargs="+", help="CSV files to analyze")
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-    args = parser.parse_args()
-
-    output_dir = Path(args.output_dir) if args.output_dir else ANALYSIS_OUTPUT_DIR / "ef_concern_count_input_tokens"
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    print("Starting efficiency analysis: Concern Count + Input Tokens vs Inference Time")
-    print("=" * 80)
-    print(f"Processing {len(args.csv_files)} CSV file(s)...")
-
-    csv_paths = [Path(f) for f in args.csv_files]
-    required_cols = ["context_len", "inference_time", "concern_count"]
-    df, outlier_info = load_csv(csv_paths, required_cols)
-    print(f"Loaded {len(df)} data points from CSV files")
+    output_dir = args.output_dir
+    if args.stage != "analysis":
+        create_boxplot_by_concern_grouped_by_token(df, output_dir)
+        create_boxplot_by_token_grouped_by_concern(df, output_dir)
+    if args.stage == "visualization":
+        return
 
     stats = generate_summary_stats(df)
-    print_results(stats)
-
-    print(f"\nGenerating visualizations...")
-    concern_boxplot_path = create_boxplot_by_concern_grouped_by_token(df, output_dir)
-    token_boxplot_path = create_boxplot_by_token_grouped_by_concern(df, output_dir)
-
     correlations = stats["correlations"]
-    json_path = save_json(
+    save_json(
         output_path=output_dir / "efficiency_concern_count_input_token_summary.json",
         analysis_type="efficiency_concern_count_input_token_analysis",
         input_files=args.csv_files,
         correlation=correlations["tokens_time"],
-        p_value=0.0,
+        p_value=0.0,  # Preserved R2 placeholder. No p-value is estimated for this summary.
         outlier_info=outlier_info,
         inference_time_stats=stats["inference_time"],
         sample_size=stats["sample_size"],
@@ -195,11 +175,6 @@ def main() -> None:
             }
         },
     )
-
-    print(f"\nResults saved to: {output_dir}")
-    print(f"- Box plot (concern by token): {concern_boxplot_path.name}")
-    print(f"- Box plot (token by concern): {token_boxplot_path.name}")
-    print(f"- Summary JSON: {json_path.name}")
 
 
 if __name__ == "__main__":

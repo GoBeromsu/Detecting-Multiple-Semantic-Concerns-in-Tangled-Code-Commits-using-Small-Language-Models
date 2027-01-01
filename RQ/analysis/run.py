@@ -1,189 +1,62 @@
 #!/usr/bin/env python3
-"""
-Unified RQ Analysis Runner
-Single entry point for running all research question analyses.
-
-Usage:
-    python run.py --rq 1          # Run RQ1 only
-    python run.py --rq 1 2 3      # Run RQ1, RQ2, RQ3
-    python run.py --all           # Run all RQs
-    python run.py --list          # List available scripts
-"""
+"""Run selected analyses or figures from saved predictions."""
 
 import argparse
 import subprocess
 import sys
-import yaml
 from pathlib import Path
-from typing import List, Optional
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from RQ.analysis import CONFIG, PROJECT_ROOT, STAGES, csv_path
 
 
-def load_config() -> dict:
-    """Load unified configuration."""
-    config_path = Path(__file__).parent / "config.yaml"
-    with open(config_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+def efficiency_inputs(script: str) -> list[str]:
+    if script == "efficiency_commit_message":
+        return [str(csv_path("QwenFT", msg)) for msg in (0, 1)]
+    if script == "efficiency_concern_count":
+        return [str(csv_path("QwenFT"))]
+    model = CONFIG["models"]["QwenFT"]
+    return [str(Path(model["base_path"]) / model["aggregated_csv"])]
 
 
-def list_scripts(config: dict) -> None:
-    """List all available scripts by RQ."""
-    print("\nAvailable Research Questions and Scripts:")
-    print("=" * 60)
-
-    for rq_num in range(1, 5):
-        rq_key = f"rq{rq_num}"
-        if rq_key in config:
-            rq_config = config[rq_key]
-            print(f"\nRQ{rq_num}: {rq_config['name']}")
-            print(f"  {rq_config['description']}")
-            print("  Scripts:")
-            # scripts is a dict: {script_name: {description, file, ...}}
-            for script_name, script_config in rq_config["scripts"].items():
-                description = script_config.get("description", "No description")
-                print(f"    - {script_name}: {description}")
-
-
-def run_rq(rq_num: int, config: dict, base_dir: Path, project_root: Path) -> bool:
-    """Run all scripts for a specific RQ using python -m for proper imports."""
-    rq_key = f"rq{rq_num}"
-
-    if rq_key not in config:
-        print(f"Error: RQ{rq_num} not found in configuration")
-        return False
-
-    rq_config = config[rq_key]
-    rq_dir = base_dir / f"RQ{rq_num}"
-
-    if not rq_dir.exists():
-        print(f"Error: Directory {rq_dir} not found")
-        return False
-
-    print(f"\nRQ{rq_num}: {rq_config['name']}")
-    print("=" * 60)
-
-    all_success = True
-
-    # scripts is a dict: {script_name: {description, file, ...}}
-    for script_name, script_config in rq_config["scripts"].items():
-        # Determine script file name
-        # If 'file' is specified, use it; otherwise derive from script_name
-        script_file = script_config.get("file", f"{script_name}.py")
-        # Handle cases like "concerncount-by-model" -> "concerncount-by-model.py"
-        if not script_file.endswith(".py"):
-            script_file = f"{script_file}.py"
-
-        script_path = rq_dir / script_file
-
-        if not script_path.exists():
-            print(f"  [SKIP] {script_name}: File not found ({script_file})")
-            continue
-
-        description = script_config.get("description", "No description")
-        print(f"\n  Running {script_name}...")
-        print(f"  Description: {description}")
-
-        # Convert file name to module name (e.g., "concern_count_pairwise_pvalue.py" -> "concern_count_pairwise_pvalue")
-        module_name = script_file.replace(".py", "").replace("-", "_")
-        full_module = f"RQ.analysis.RQ{rq_num}.{module_name}"
-
-        # Build command with optional csv_files arguments
-        cmd = [sys.executable, "-m", full_module]
-
-        # Pass config paths as written: the child runs with cwd=project_root, and the RQ4 summaries
-        # record these strings, so absolute paths would leak the host's checkout into the outputs.
-        if "csv_files" in script_config:
-            cmd.extend(script_config["csv_files"])
-
-        try:
-            result = subprocess.run(
-                cmd,
-                cwd=project_root,
-                capture_output=False,
-            )
-
-            if result.returncode == 0:
-                print(f"  [SUCCESS] {script_name} completed")
-            else:
-                print(f"  [FAILED] {script_name} (exit code: {result.returncode})")
-                all_success = False
-
-        except Exception as e:
-            print(f"  [ERROR] {script_name}: {e}")
-            all_success = False
-
-    return all_success
-
-
-def main():
-    parser = argparse.ArgumentParser(
-        description="Unified RQ Analysis Runner",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  python run.py --rq 1          # Run RQ1 only
-  python run.py --rq 1 2 3      # Run RQ1, RQ2, RQ3
-  python run.py --all           # Run all RQs (1-4)
-  python run.py --list          # List available scripts
-        """,
-    )
-    parser.add_argument(
-        "--rq",
-        type=int,
-        nargs="+",
-        choices=[1, 2, 3, 4],
-        help="Specific RQ number(s) to run",
-    )
-    parser.add_argument(
-        "--all",
-        action="store_true",
-        help="Run all RQs (1-4)",
-    )
-    parser.add_argument(
-        "--list",
-        action="store_true",
-        help="List available scripts",
-    )
-
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all", action="store_true", help="Run all four research questions")
+    parser.add_argument("--rq", nargs="+", type=int, choices=range(1, 5))
+    parser.add_argument("--stage", choices=STAGES, default="both")
+    parser.add_argument("--only", metavar="MODULE", help="Run a single name from --list")
+    parser.add_argument("--list", action="store_true", help="List the selected modules without running them")
     args = parser.parse_args()
+    if not (args.all or args.rq or args.only or args.list):
+        parser.error("specify --all, --rq, --only or --list")
 
-    # Load configuration
-    config = load_config()
-    base_dir = Path(__file__).parent
-    project_root = base_dir.parent.parent  # RQ/analysis -> RQ -> project root
-
-    # Handle --list
-    if args.list:
-        list_scripts(config)
-        return
-
-    # Determine which RQs to run
-    rq_numbers: List[int] = []
-
-    if args.all:
-        rq_numbers = [1, 2, 3, 4]
-    elif args.rq:
-        rq_numbers = args.rq
-    else:
-        parser.print_help()
-        print("\nError: Please specify --rq, --all, or --list")
-        sys.exit(1)
-
-    # Run selected RQs
-    print(f"\nRunning RQ(s): {', '.join(map(str, rq_numbers))}")
-
-    results = {}
-    for rq_num in rq_numbers:
-        results[rq_num] = run_rq(rq_num, config, base_dir, project_root)
-
-    # Summary
-    print("\n" + "=" * 60)
-    print("Summary:")
-    for rq_num, success in results.items():
-        status = "SUCCESS" if success else "FAILED"
-        print(f"  RQ{rq_num}: {status}")
-
-    # Exit with error if any failed
-    if not all(results.values()):
+    count = 0
+    failed = False
+    questions = range(1, 5) if args.all or not args.rq else args.rq
+    for number in questions:
+        rq = CONFIG[f"rq{number}"]
+        for name, stage in rq["scripts"].items():
+            if args.only and args.only != name:
+                continue
+            if args.stage != "both" and stage not in ("both", args.stage):
+                continue
+            count += 1
+            print(f"RQ{number} · {rq['name']} · {name} ({stage})", flush=True)
+            if args.list:
+                continue
+            cmd = [sys.executable, "-m", f"RQ.analysis.RQ{number}.{name}"]
+            if number == 4:
+                cmd.extend(efficiency_inputs(name))
+            if stage == "both":
+                cmd.extend(["--stage", args.stage])
+            result = subprocess.run(cmd, cwd=PROJECT_ROOT)
+            print(f"  [{'FAILED' if result.returncode else 'SUCCESS'}] {name}", flush=True)
+            failed |= result.returncode != 0
+    if not count:
+        parser.error("no matching module for these options (see --list)")
+    if failed:
         sys.exit(1)
 
 

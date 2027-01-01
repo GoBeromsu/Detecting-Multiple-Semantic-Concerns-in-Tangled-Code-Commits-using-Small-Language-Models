@@ -51,7 +51,7 @@ pressure are **setup items, not gates** — see §4a.
 ## 1. Preconditions (on Mac, before ssh)
 
 - [ ] `pytest __test__/unsloth/` green (all 12 test files).
-- [ ] `pytest __test__/` green (legacy 14B contract untouched).
+- [ ] `pytest __test__/` green.
 - [ ] `basedpyright RQ/SLM/unsloth/` reports 0 errors / 0 warnings.
 - [ ] `git status --short --branch` clean on `main`, carrying both `41263f4` (wandb
       project/run-name wiring — without it the run lands in the wrong project under an
@@ -98,9 +98,7 @@ python -m RQ.SLM.unsloth.infer --help | grep -- --base
 # must print — proves the host checkout carries §12's two-arm CLI, not an older single-arm one
 ```
 
-Credentials — **`train.py` reads `os.environ` directly and never calls `load_dotenv()`**
-(unlike the legacy `RQ/SLM/train.py`). A `.env` file alone is **not** enough; the values must be
-in the environment of the shell that launches training:
+Training reads credentials from the environment of the launching shell.
 
 ```bash
 read -rs HF_HUB_TOKEN && export HF_HUB_TOKEN     # no file written, no shell history
@@ -333,53 +331,24 @@ It runs the real `run_evaluation()` — the same adapter load, prompt render, co
 CSV contract, and failure sidecar §12 uses — just narrowed to 11 rows of one cell. If §12 is
 going to break on this host, it breaks here, in three minutes, instead of eleven hours later.
 
-**There is no CLI subset for this**, by design: `infer.py` always runs the fixed canonical sweep
-(contexts, message conditions and row count are constants in `results.py:26-28`), and
-`infer_options.py` exposes no `--limit` or `--contexts`. No such flag will be added — the
-minimal-flag posture is an invariant. So the narrowing is done by constructing
-`EvaluationOptions` directly, which is the same frozen dataclass the CLI builds.
+Use the smoke adapter from §7 for one message-on condition. This runs a real GPU model.
+Keep the output outside the repository so the training manifest has a clean checkout.
 
-Run it from the repo root inside tmux by pasting into `python -`, or save it under
-`/tmp` and run `python /tmp/t_infer_bench.py` — never write scratch files into the repo
-tree, which must stay clean for §8's manifest check. `output_root` points outside the repo for
-the same reason.
-
-The only value you supply by hand is the adapter directory from §7.
-
-```python
-# owner-run, in the repo venv on the host, inside tmux (§3)
+```bash
+OUT=$(mktemp -d)
+python -m RQ.SLM.unsloth.infer --adapter "$ADAPTER_DIR" --with-message 12288 --limit 11 --output "$OUT"
+python - "$OUT" <<'PYTHON'
 import csv
-import tempfile
+import sys
 from pathlib import Path
 
-from RQ.SLM.unsloth.data import LOCAL_DATA_DIR
-from RQ.SLM.unsloth.generation import MAX_NEW_TOKENS
-from RQ.SLM.unsloth.infer import run_evaluation
-from RQ.SLM.unsloth.infer_options import EvaluationOptions
-
-ADAPTER_DIR = Path("outputs/unsloth/Qwen3.6-27B-LoRA/<UTC-timestamp>/adapter")  # from §7
-
-outcome = run_evaluation(EvaluationOptions(
-    config_path=Path("RQ/SLM/unsloth/configs/qwen3_6_27b.yml"),
-    adapter_path=ADAPTER_DIR,
-    data_source="local",
-    data_dir=LOCAL_DATA_DIR,
-    contexts=(12288,),            # msg1/12288 is the worst cell on both axes — see below
-    message_conditions=(True,),
-    seed=42,                      # identical to §12: seed = 42 + row_index
-    temperature=0.3,
-    max_new_tokens=MAX_NEW_TOKENS,
-    limit=11,                     # row 0 is the discarded warm-up
-    resume=False,
-    output_root=Path(tempfile.gettempdir()) / "t_infer",   # never inside the repo tree
-    run_directory=None,
-))
-
-with outcome.result_files[0].open(newline="", encoding="utf-8") as handle:
+run = next((Path(sys.argv[1]) / "Qwen3.6-27B-LoRA").iterdir())
+with (run / "msg1/12288_zs.csv").open(newline="") as handle:
     elapsed = [float(row["inference_time"]) for row in csv.DictReader(handle)]
+assert len(elapsed) == 11 and not (run / "failures.jsonl").stat().st_size
 slowest = max(elapsed[1:])
-print("rows", len(elapsed), "failures", outcome.failure_count)
 print("slowest_of_10", slowest, "bound", 2 * slowest, "t_infer_hours", 7000 * 2 * slowest / 3600)
+PYTHON
 ```
 
 Record `bound = 2 × slowest_of_10` and `t_infer = 7000 × bound`. **7,000, not 3,500** — §12 runs
@@ -399,7 +368,7 @@ here bounds every other cell:
   discovering one. If it *does* fire, `failures.jsonl` names the offending rows and §12 is a
   no-go until the dataset is re-examined.
 
-**Go/no-go:** `outcome.failure_count == 0`, `len(elapsed) == 11`, and `bound`/`t_infer` recorded
+**Go/no-go:** no logged failures, 11 timed rows, and `bound`/`t_infer` recorded
 → carry into §8a. Any failure count above zero means §12 will bleed rows on this host — diagnose
 from `failures.jsonl` before proceeding. Cannot run or raises → `t_infer` stays unbounded ⇒
 **§8 NO-GO**; do not substitute an estimate.
@@ -598,100 +567,35 @@ python -m RQ.SLM.unsloth.adapter --adapter-dir <adapter_dir> --config "$CONFIG" 
 
 ## 12. Inference
 
-Run inside tmux (§3). **This phase has two arms, and both are required** — the experiment is a
-paired base-vs-LoRA ablation on the same seed-43 split, so a LoRA number without its base
-counterpart answers nothing.
+For the six R2 conditions, use the [root README](../../../README.md#inference). Keep the
+recorded rejections. The following commands are for the optional ten-condition sweep
+used in the scheduling estimate in §7a. They allocate GPU memory.
 
 ```bash
-# arm 1 — the fine-tuned adapter
-python -m RQ.SLM.unsloth.infer --adapter <adapter_dir> --config "$CONFIG"
-
-# arm 2 — the same sweep against the unadapted base tower
-python -m RQ.SLM.unsloth.infer --base --config "$CONFIG"
+export UNSLOTH_COMPILE_DISABLE=1
+python -m RQ.SLM.unsloth.infer --adapter "$ADAPTER_DIR" --output "$OUT"
+python -m RQ.SLM.unsloth.infer --base --output "$OUT"
 ```
 
-Exactly one of `--adapter` or `--base` is required unless `--verify-only` is used; supplying both
-or neither is refused before any GPU work, so a mistyped adapter path can never silently degrade
-into a base run and be written up as a fine-tuned result. `--data-source`/`--data` (`local`
-default or `hub`) selects the test split source; `--output` (default `results`) is the results
-root.
+Each run writes one CSV per condition under `$OUT/<model>/<timestamp>/`. The adapter
+stays unmerged. The default data source is local. Set `--data-source hub` to use the
+pinned dataset revision. Use `--dry-run` to list the selected files without running the model.
 
-The canonical sweep is **fixed in code**, not flag-configurable: contexts
-`[12288, 8192, 4096, 2048, 1024]` × message conditions `(without, with)` = 10 result files per
-arm, `seed=42`, `temperature=0.3`, `max_new_tokens=128`. On the adapter arm `validate_adapter()`
-re-runs first; if it fails, inference never loads the model. The base arm skips that check
-entirely — there is no adapter to validate.
+For an interrupted scratch run, repeat the original flags with `--resume --run-directory "$RUN"`.
+Resume checks the model, adapter, config, renderer, ordered input SHAs and sweep settings
+in `run_identity.json`. It retries missing rows, including earlier rejections, and restores
+test order. Failure history stays in `failures.jsonl`. Do not retry the published R2 rejections.
 
-The two arms write to separate model trees, so neither can overwrite the other:
-
-```
-results/Qwen3.6-27B-LoRA/<run-timestamp>/msg{0,1}/{12288,8192,4096,2048,1024}_zs.csv
-results/Qwen3.6-27B-LoRA/<run-timestamp>/{failures.jsonl,run_identity.json}
-results/Qwen3.6-27B/<run-timestamp>/msg{0,1}/{12288,8192,4096,2048,1024}_zs.csv
-results/Qwen3.6-27B/<run-timestamp>/{failures.jsonl,run_identity.json}
-```
-
-**A failed row costs one row, not the run.** A typed `GenerationError`/`ModelOutputError` is
-appended to `failures.jsonl` and the sweep continues to the next row. The process exits `1` and
-prints the resume command when any row failed, so a non-zero exit here means "gaps to fill", not
-"start over".
-
-Resume — re-attempts exactly the rows missing from each CSV, keyed by SHA rather than by row
-count, so it fills gaps left by skipped failures instead of assuming an unbroken prefix. It is
-safe to run repeatedly: a regenerated row is appended at the end of its CSV, so resume matches
-rows by SHA membership rather than by position and a cell repaired by one resume is still read
-correctly by the next. Each repaired cell is then rewritten back into test-split order via an
-atomic `os.replace`, so a finished CSV always reads in source order — downstream analysis pairs
-models by row position (`RQ/analysis/compare_models.py`), and a permanently appended row would
-compare one model's row against another model's commit:
+The CPU command below checks all ten files, their columns, source order, labels and latency,
+plus the presence of the identity and failure history. For a subset, supply the same condition
+flags as the original run. It requires 350 successful rows per file.
 
 ```bash
-python -m RQ.SLM.unsloth.infer --adapter <adapter_dir> --config "$CONFIG" \
-  --resume --run-directory results/Qwen3.6-27B-LoRA/<run-timestamp>
+python -m RQ.SLM.unsloth.infer --verify "$RUN"
 ```
 
-Resume requires `--run-directory` and an existing `failures.jsonl` in it, so it can never
-silently mint a fresh timestamped directory and half-populate it. It also refuses a run directory
-belonging to the *other* arm: both arms share a SHA order, so without that check a `--base`
-resume would append cleanly into the LoRA tree and blend two models into one CSV undetectably.
-
-Beyond the arm name, resume compares a `run_identity.json` written when the run started. It
-digests the adapter's file contents, the config bytes, the ordered test SHAs, and every sweep
-parameter (`seed`, `temperature`, `max_new_tokens`, contexts, message conditions). Every LoRA
-checkpoint maps to the same tree name, so the arm check alone cannot see the likelier mistake —
-resuming against a *different* one of the five checkpoints `save_total_limit: 5` leaves on disk
-(§10), or against an edited config. Either would blend two experiments into one CSV that still
-finalizes as canonical. If resume reports an identity mismatch, do not delete the file to force
-it through: point `--adapter`/`--config` back at the exact inputs the run started with, or start
-a fresh run.
-
-In the other direction, a *fresh* run refuses any directory that already holds a
-`run_identity.json` or a result CSV, and tells you to use `--resume`. It does not refuse a
-directory that merely exists: a process killed between creating the directory and writing its
-first sidecar leaves an empty shell that holds no results, and re-running the same command
-simply reinitializes it. Nothing is ever deleted to make that happen.
-
-GPU-free completeness check, run once per arm after the fact:
-
-```bash
-python -m RQ.SLM.unsloth.infer --verify-only --output results/Qwen3.6-27B-LoRA/<run-timestamp>
-python -m RQ.SLM.unsloth.infer --verify-only --output results/Qwen3.6-27B/<run-timestamp>
-```
-
-This requires all ten files present with exactly 350 semantically valid rows each, or it raises
-`FinalizationError`. It requires `failures.jsonl` to **exist** but does not require it to be
-empty: the sidecar is append-only provenance, so a transient failure that a later `--resume`
-regenerated successfully must not permanently disqualify the run. The 350-rows-per-file check is
-the stronger gate and is what actually certifies completeness.
-
-**Scheduling:** start §12 only when the remaining window covers `t_infer` alone (earlier tail
-components have already elapsed), and only once `t_infer` is bounded (§7a) — remembering that
-§7a's `t_infer` already counts **both** arms. Unlike training, an interrupted sweep **is**
-resumable, so an overrun here defers cleanly: stop, record, continue in a later authorized
-session.
-
-**Go/no-go:** both arms have all 10 CSVs at 350 rows, both `--verify-only` invocations exit 0,
-and any rows recorded in either `failures.jsonl` have since been regenerated by `--resume`.
+Start a sweep only when the remaining window covers the estimate from §7a. On interruption
+record progress and resume at the next authorized session.
 
 ---
 

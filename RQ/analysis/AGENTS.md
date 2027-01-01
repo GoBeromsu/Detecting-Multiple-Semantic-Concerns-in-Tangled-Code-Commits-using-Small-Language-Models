@@ -3,22 +3,15 @@
 `run.py` runs the 17 analysis scripts that `config.yaml` lists. This folder is not a library. Run everything through `run.py`.
 
 ```bash
-uv run python RQ/analysis/run.py --rq 1 2 3 4   # selected RQs
-uv run python RQ/analysis/run.py --all          # every RQ
-uv run python RQ/analysis/run.py --list         # list the scripts without running them
+python RQ/analysis/run.py --all
+python RQ/analysis/run.py --rq 1 2 --stage analysis
+python RQ/analysis/run.py --only msg_impact_analysis --stage visualization
+python RQ/analysis/run.py --list
 ```
 
-For each script, `run.py` starts `python -m RQ.analysis.RQ<N>.<module>` as a subprocess. The module name is the `file` field of the entry without `.py`, with hyphens changed to underscores. When you add a script to `config.yaml`, check that `run.py --list` shows it and that the module path resolves.
+Each key under `rq<N>.scripts` in `config.yaml` names a module in `RQ.analysis.RQ<N>`. Its value selects analysis, visualization or both. The dispatcher launches one subprocess per module. Mixed modules accept `--stage` to restrict which outputs they write. Check new entries with `--list`.
 
-## Configuration
-
-`config.yaml` sets the paths for almost every script:
-
-- `common`: token budgets `[1024, 2048, 4096, 8192, 12288]` and default budget 12288. The output folder `results/analysis` is fixed in `RQ/analysis/__init__.py`, not by `common.output_base`.
-- `models`: GPT-4.1, Qwen and QwenFT, bound to `results/gpt`, `results/Qwen3.6-27B` and `results/Qwen3.6-27B-LoRA`. CSV paths follow `msg{msg}/{context}_zs.csv`.
-- `rq1` to `rq4`: name, description, and each script's file and input CSVs. Only RQ4 scripts list `required_columns`.
-
-One exception: `RQ2/msg_impact_analysis.py` has its own default paths in `DEFAULT_MODEL_CONFIGS` and does not read `config.yaml`. When you change a result path, change it there too.
+`common` sets the token budgets, default budget and CSV pattern. `models` supplies the result directories and comparison labels for all four RQs. `csv_path` resolves each condition. RQ4 also uses the combined message-on LoRA CSV. The output root is `ANALYSIS_OUTPUT_BASE` in `__init__.py`.
 
 ## The four RQs
 
@@ -31,7 +24,7 @@ One exception: `RQ2/msg_impact_analysis.py` has its own default paths in `DEFAUL
 
 Shared helpers: `plot_utils.py` (styling, `display_model_name`), `stats_utils.py` (paired Wilcoxon signed-rank test and Vargha-Delaney Â12 effect size), `summary_ci.py` (commit-level 95% CI for the manuscript tables).
 
-`data_aggregation/aggregate_experiments.py --model <folder>` builds `avg_result/` from the run folders of one model. It concatenates the repeats. It does not average them. `data_aggregation/average_experiments.py` is an older script for per-run JSON summaries, and the current runs do not have those summaries.
+`data_aggregation/aggregate_experiments.py --model <folder>` builds `avg_result/` from the run folders of one model. It concatenates repeats in seed order. The paired comparisons use the commit and seed within each condition. The confidence intervals use one mean per commit.
 
 ## Inputs and outputs
 

@@ -612,3 +612,28 @@ def test_paper_preserves_failures_and_rejects_full_resume(monkeypatch: pytest.Mo
         run_evaluation(replace(resume, seed=42))
     assert run_evaluation(resume).failure_count == 0
     assert len(backend.calls) == 15
+
+
+def test_explicit_paper_has_the_same_identity_and_preview_never_loads_a_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    explicit = ("--base", "--with-message", "12288", "8192", "4096", "2048", "1024", "--without-message", "12288")
+    assert parse_command(explicit) == parse_command(("--base", "--paper"))
+    backend = FakeBackend()
+    _patch_runtime(monkeypatch, backend)
+    assert main((*explicit, "--dry-run", "--output", str(tmp_path))) == 0
+    assert not list(tmp_path.iterdir()) and backend.load_count == 0
+
+
+def test_custom_selection_writes_only_requested_cells_and_verifies_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_runtime(monkeypatch, FakeBackend(), row_count=350)
+    cells = ("--with-message", "4096", "--without-message", "12288")
+    options = parse_command(("--base", "--output", str(tmp_path), *cells))
+    assert isinstance(options, EvaluationOptions)
+    run = run_evaluation(options)
+    assert [path.relative_to(run.run_directory).as_posix() for path in run.result_files] == [
+        "msg0/12288_zs.csv", "msg1/4096_zs.csv",
+    ]
+    assert main(("--verify", str(run.run_directory), *cells)) == 0

@@ -1,75 +1,37 @@
-#!/usr/bin/env python3
-"""
-Performance Summary: Model Comparison Analysis
-Analyzes performance metrics from CSV experiment results and generates summary table with box plot.
-"""
+"""Hamming loss by model at the default message-on budget."""
+
+import argparse
+from pathlib import Path
 
 import pandas as pd
-import yaml
-import matplotlib.pyplot as plt
-from pathlib import Path
-import argparse
-from typing import Dict
 
-from ..plot_utils import COLORS, PLOT_STYLE, setup_plot_style, display_model_name, get_style_by_index
-from . import PROJECT_ROOT, ANALYSIS_OUTPUT_DIR, CONFIG_PATH
-
-MODEL_NAME_MAP = {
-    "GPT-4.1": "GPT-4.1",
-    "Qwen": "Qwen",
-    "Qwen (FT)": "QwenFT",
-    "Qwen (Fine-tuned)": "QwenFT",
-}
-
-METRIC_KEY = "hamming_loss"
+from .. import output_options, read_models
+from ..plot_utils import (
+    COLORS,
+    PLOT_STYLE,
+    display_model_name,
+    get_style_by_index,
+    setup_plot_style,
+)
+from ..summary_ci import loss_range
+from . import ANALYSIS_OUTPUT_DIR
 
 
-def load_config():
-    """Load configuration from config.yaml"""
-    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
-
-
-def load_individual_csv_data(csv_paths: list) -> Dict[str, pd.DataFrame]:
-    """Load individual prediction data from CSV files."""
-    csv_data = {}
-
-    for csv_path in csv_paths:
-        csv_path = Path(csv_path)
-        if not csv_path.exists():
-            print(f"Warning: CSV file not found: {csv_path}")
-            continue
-
-        df = pd.read_csv(csv_path)
-
-        # Verify required columns exist
-        if "hamming_loss" not in df.columns:
-            print(f"Warning: Missing 'hamming_loss' column in {csv_path}")
-            continue
-
-        # Determine model name based on CSV path
-        if "gpt" in str(csv_path).lower():
-            model_name = "GPT-4.1"
-        # Match on the adapter marker, not the model size: the base and fine-tuned runs
-        # share a directory prefix, so a version-specific string silently sends the LoRA
-        # results into the base model's column instead of failing.
-        elif "LoRA" in str(csv_path):
-            model_name = "Qwen (Fine-tuned)"
-        elif "Qwen" in str(csv_path):
-            model_name = "Qwen"
-        else:
-            model_name = csv_path.stem
-
-        clean_name = MODEL_NAME_MAP.get(model_name, model_name)
-        csv_data[clean_name] = df
-
-    return csv_data
+def model_name(path: Path) -> str:
+    # Preserve the standalone CSV interface for callers outside the manuscript workflow.
+    if "gpt" in str(path).lower():
+        return "GPT-4.1"
+    if "LoRA" in str(path):
+        return "QwenFT"
+    return "Qwen" if "Qwen" in str(path) else path.stem
 
 
 def create_performance_boxplot(
-    csv_data: Dict[str, pd.DataFrame], output_dir: Path
+    csv_data: dict[str, pd.DataFrame], output_dir: Path
 ) -> Path:
     """Create box plot for hamming loss distribution by model."""
+    import matplotlib.pyplot as plt
+
     setup_plot_style()
 
     if not csv_data:
@@ -153,127 +115,26 @@ def create_performance_boxplot(
     return plot_path
 
 
-def print_summary_stats(csv_data: Dict[str, pd.DataFrame]):
-    """Print summary statistics for each model."""
-    print("\nSummary Statistics:")
-    print("=" * 80)
-
-    for model_name, df in csv_data.items():
-        hl_values = df["hamming_loss"]
-        print(
-            f"{model_name}: "
-            f"n={len(hl_values):3d}, "
-            f"mean={hl_values.mean():.3f}, "
-            f"std={hl_values.std():.3f}, "
-            f"median={hl_values.median():.3f}"
-        )
+def write_tables(data, out):
+    row = {"Metric": "Hamming Loss"}
+    summaries = []
+    for name, frame in data.items():
+        summary = loss_range(display_model_name(name), frame)
+        row[name] = summary["avg"]
+        summaries.append(summary)
+    pd.DataFrame([row]).to_csv(out / "performance_summary.csv", index=False, float_format="%.2f")
+    pd.DataFrame(summaries).to_csv(out / "performance_summary_latex.csv", index=False, float_format="%.2f")
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Generate performance summary comparison from CSV experiment results"
-    )
-    parser.add_argument("csv_files", nargs="*", help="CSV files to analyze (optional, reads from config if not provided)")
-    parser.add_argument("--output-dir", type=str, help="Output directory")
-
-    args = parser.parse_args()
-
-    # Load configuration
-    config = load_config()
-    script_config = config["rq1"]["scripts"]["performance_summary"]
-
-    # Determine CSV files to use
-    if args.csv_files:
-        csv_files = args.csv_files
-    else:
-        # Read CSV paths from config
-        csv_files = [
-            str(PROJECT_ROOT / model_config["csv_path"])
-            for model_config in script_config["models"].values()
-        ]
-
-    if args.output_dir:
-        output_dir = Path(args.output_dir)
-    else:
-        output_dir = ANALYSIS_OUTPUT_DIR / "pf_summary"
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Load individual CSV data for box plot
-    print("Loading individual CSV data for performance box plot...")
-    csv_data = load_individual_csv_data(csv_files)
-
-    if not csv_data:
-        print("No valid CSV data found. Please check file paths")
-        return
-
-    # Print data summary
-    total_samples = sum(len(df) for df in csv_data.values())
-    print(f"Loaded {total_samples} total samples from {len(csv_data)} models")
-    for model_name, df in csv_data.items():
-        print(f"  {model_name}: {len(df)} samples")
-
-    # Generate box plot
-    print("\nGenerating Performance box plot...")
-    plot_path = create_performance_boxplot(csv_data, output_dir)
-
-    if plot_path:
-        print(f"Box plot saved to: {plot_path}")
-
-        # Print summary statistics
-        print_summary_stats(csv_data)
-
-    # Generate summary CSV
-    rows = []
-    for model_name, df in csv_data.items():
-        metrics = {
-            "hamming_loss": float(df["hamming_loss"].mean()),
-        }
-        rows.append(
-            {"Model": model_name, "Value": round(metrics.get(METRIC_KEY, 0), 2)}
-        )
-
-    # Transform to wide format with models as columns
-    data_dict = {"Metric": "Hamming Loss"}
-    for row in rows:
-        data_dict[row["Model"]] = row["Value"]
-
-    df = pd.DataFrame([data_dict])
-    csv_path = output_dir / "performance_summary.csv"
-    df.to_csv(csv_path, index=False, float_format="%.2f")
-
-    # Long-format avg/min/max summary for the manuscript table (one row per model)
-    latex_rows = []
-    for model_name, model_df in csv_data.items():
-        hl_values = model_df["hamming_loss"]
-        latex_rows.append(
-            {
-                "group_key": display_model_name(model_name),
-                "avg": round(float(hl_values.mean()), 2),
-                "min": round(float(hl_values.min()), 2),
-                "max": round(float(hl_values.max()), 2),
-            }
-        )
-    latex_csv_path = output_dir / "performance_summary_latex.csv"
-    pd.DataFrame(latex_rows).to_csv(latex_csv_path, index=False, float_format="%.2f")
-
-    # Print summary table
-    print("\n=== Performance Summary ===")
-    columns = list(df.columns)
-    print(" ".join(f"{h:<12}" for h in columns))
-    print("-" * (len(columns) * 12))
-    for _, row in df.iterrows():
-        print(
-            " ".join(
-                f"{row[h]:<12.2f}" if h != "Metric" else f"{row[h]:<12}"
-                for h in columns
-            )
-        )
-
-    print(f"\nResults saved to:")
-    print(f"  Summary CSV: {csv_path}")
-    print(f"  Table CSV: {latex_csv_path}")
-    print(f"  Box plot: {plot_path}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv_files", type=Path, nargs="*")
+    args = output_options(ANALYSIS_OUTPUT_DIR / "pf_summary", parser, mixed=True)
+    data = {model_name(p): pd.read_csv(p) for p in args.csv_files} if args.csv_files else read_models()
+    if args.stage != "visualization":
+        write_tables(data, args.output_dir)
+    if args.stage != "analysis":
+        create_performance_boxplot(data, args.output_dir)
 
 
 if __name__ == "__main__":

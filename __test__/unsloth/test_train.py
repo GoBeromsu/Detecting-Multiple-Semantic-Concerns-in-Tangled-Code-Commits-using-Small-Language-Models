@@ -838,3 +838,10 @@ def test_drop_trainer_pickle_when_the_pickle_is_absent_is_a_no_op(tmp_path: Path
     # When/Then: preparing it neither fails nor invents work.
     _drop_trainer_pickle(tmp_path)
     assert {path.name for path in tmp_path.iterdir()} == {"adapter_config.json"}
+
+
+def test_training_preview_stops_before_qualification_or_upload(capsys):
+    from RQ.SLM.unsloth.train import parse_args, run
+
+    run(parse_args(["--dry-run"]))
+    assert "upload Berom0227/" in capsys.readouterr().out
