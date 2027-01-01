@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from RQ.conditions import FULL, PAPER, Conditions, SweepArguments, add_sweep_arguments
+from RQ.conditions import CONTEXT_SWEEP, PAPER, Conditions, SweepArguments, add_sweep_arguments
 from RQ.SLM.unsloth.data import DatasetSource, LOCAL_DATA_DIR
 from RQ.SLM.unsloth.generation import MAX_NEW_TOKENS
 
@@ -30,8 +30,7 @@ class EvaluationOptions:
     adapter_path: Path | None
     data_source: DatasetSource
     data_dir: Path
-    contexts: tuple[int, ...]
-    message_conditions: tuple[bool, ...]
+    conditions: Conditions
     seed: int
     temperature: float
     max_new_tokens: int
@@ -39,25 +38,12 @@ class EvaluationOptions:
     resume: bool
     output_root: Path
     run_directory: Path | None
-    paper: bool = False
-    selection: Conditions = ()
     dry_run: bool = False
 
     @property
-    def conditions(self) -> Conditions:
-        if self.selection:
-            return self.selection
-        return tuple(
-            (msg, size) for msg in self.message_conditions for size in self.contexts
-            if not self.paper or (msg, size) in PAPER
-        )
-
-
-@dataclass(frozen=True, slots=True)
-class VerifyOptions:
-    run_directory: Path
-    paper: bool = False
-    selection: Conditions = ()
+    def paper(self) -> bool:
+        """Keep the seed directory and identity used by the six-condition runs."""
+        return self.conditions == PAPER
 
 
 class ParsedArguments(SweepArguments):
@@ -66,8 +52,6 @@ class ParsedArguments(SweepArguments):
     base: bool = False
     data_source: DatasetSource = "local"
     resume: bool = False
-    verify: Path | None = None
-    verify_only: bool = False
     output: Path = DEFAULT_RESULTS_ROOT
     run_directory: Path | None = None
 
@@ -82,32 +66,21 @@ def _parser() -> argparse.ArgumentParser:
         help="evaluate the unadapted base model; mutually exclusive with --adapter",
     )
     _ = parser.add_argument("--data-source", "--data", choices=("local", "hub"))
-    add_sweep_arguments(parser)
-    _ = parser.add_argument("--verify", type=Path, metavar="DIR", help="Check saved predictions on CPU")
+    add_sweep_arguments(parser, choices=CONTEXT_SWEEP)
     _ = parser.add_argument("--resume", action="store_true")
     _ = parser.add_argument("--run-directory", type=Path)
-    _ = parser.add_argument("--verify-only", action="store_true")
-    _ = parser.add_argument(
-        "--output",
-        type=Path,
-        help="results root, or the complete run directory with --verify-only",
-    )
+    _ = parser.add_argument("--output", type=Path, help="Results root")
     return parser
 
 
-def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions | VerifyOptions:
-    """Parse CLI input into immutable evaluation or verification options."""
+def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions:
     parser = _parser()
     parsed = ParsedArguments()
     _ = parser.parse_args(arguments, namespace=parsed)
     conditions = parsed.select(parser)
-    paper = conditions == PAPER
-    selection = () if paper or conditions == FULL else conditions
-    if parsed.verify is not None or parsed.verify_only:
-        return VerifyOptions(parsed.verify or parsed.output, paper, selection)
     # Require an explicit mode: a mistyped --adapter path must never degrade into a base run.
     if (parsed.adapter is not None) == parsed.base:
-        raise InferenceRunError("exactly one of --adapter or --base is required unless --verify-only is used")
+        raise InferenceRunError("exactly one of --adapter or --base is required")
     if parsed.resume and parsed.run_directory is None:
         parser.error("--resume requires --run-directory")
     if parsed.limit is not None and parsed.limit <= 0:
@@ -117,14 +90,11 @@ def parse_command(arguments: Sequence[str] | None = None) -> EvaluationOptions |
         adapter_path=parsed.adapter,
         data_source=parsed.data_source,
         data_dir=LOCAL_DATA_DIR,
-        contexts=tuple(dict.fromkeys(size for _, size in conditions)),
-        message_conditions=tuple(dict.fromkeys(msg for msg, _ in conditions)),
+        conditions=conditions,
         seed=parsed.seed,
         temperature=0.3,
         max_new_tokens=MAX_NEW_TOKENS,
         limit=parsed.limit,
-        paper=paper,
-        selection=selection,
         dry_run=parsed.dry_run,
         resume=parsed.resume,
         output_root=parsed.output,

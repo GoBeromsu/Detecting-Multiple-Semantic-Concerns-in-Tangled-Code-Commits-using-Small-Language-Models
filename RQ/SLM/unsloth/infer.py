@@ -37,7 +37,6 @@ from RQ.SLM.unsloth.results import (
 from RQ.SLM.unsloth.infer_options import (
     EvaluationOptions,
     InferenceRunError,
-    VerifyOptions,
     parse_command,
 )
 from RQ.SLM.unsloth.config import load_config
@@ -103,11 +102,11 @@ def run_identity(options: EvaluationOptions, expected_shas: Sequence[tuple[str, 
                 (Path(__file__).resolve().parents[2] / "main.py").read_bytes()
             ).hexdigest(),
             **({"paper": True} if options.paper else {}),
-            **({"conditions": options.selection} if options.selection else {}),
-            "contexts": list(options.contexts),
+            **({"conditions": options.conditions} if options.conditions not in (FULL, PAPER) else {}),
+            "contexts": list(dict.fromkeys(size for _, size in options.conditions)),
             "data_source": options.data_source,
             "max_new_tokens": options.max_new_tokens,
-            "message_conditions": list(options.message_conditions),
+            "message_conditions": list(dict.fromkeys(msg for msg, _ in options.conditions)),
             "model": model_display_name(options.adapter_path),
             "ordered_test_shas": [list(shas) for shas in expected_shas],
             "seed": options.seed,
@@ -363,8 +362,7 @@ def run_evaluation(
             )
         if options.resume:
             _sort_into_source_order(path, expected_shas)
-    # Certify only a gap-free canonical sweep. With residual failures the results already on
-    # disk stay valid, so report them and let `--resume` fill the gaps before `--verify-only`.
+    # Strict finalization requires a complete sweep with no unscored rows.
     canonical = (
         finalize_run(run_directory, paper=options.paper)
         if options.limit is None and options.conditions in (FULL, PAPER) and failure_count == 0
@@ -373,27 +371,18 @@ def run_evaluation(
     return EvaluationOutcome(run_directory, tuple(result_files), failure_count, canonical)
 
 
-def verify_run(options: VerifyOptions) -> CanonicalRun:
-    """Certify an existing run without importing or allocating the ML stack."""
-    return finalize_run(options.run_directory, paper=options.paper, selection=options.selection)
-
-
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Run evaluation or GPU-free result verification from the command line."""
-    command = parse_command(arguments)
-    match command:
-        case EvaluationOptions(dry_run=True):
-            show_plan(model_display_name(command.adapter_path), command.seed, command.conditions, command.limit)
-        case EvaluationOptions():
-            outcome = run_evaluation(command)
-            if outcome.failure_count:
-                print(
-                    f"{outcome.failure_count} row(s) failed; rerun with --resume --run-directory {outcome.run_directory}",
-                    file=sys.stderr,
-                )
-                return 1
-        case VerifyOptions():
-            _ = verify_run(command)
+    options = parse_command(arguments)
+    if options.dry_run:
+        show_plan(model_display_name(options.adapter_path), options.seed, options.conditions, options.limit)
+        return 0
+    outcome = run_evaluation(options)
+    if outcome.failure_count:
+        print(
+            f"{outcome.failure_count} row(s) failed; rerun with --resume --run-directory {outcome.run_directory}",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

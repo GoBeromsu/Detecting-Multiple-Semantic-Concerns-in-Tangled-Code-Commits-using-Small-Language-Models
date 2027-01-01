@@ -65,17 +65,20 @@ For GPU setup, memory qualification and training, follow the [Blackwell runbook]
 
 We used the same 350 test commits for each run, temperature 0.3 and the run seed plus the zero-based row index. GPT-4.1 requests came from the same RTX PRO 6000 Blackwell Max-Q workstation that ran Qwen. GPT timings include network and service latency. The API [seed](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) is best effort.
 
-Preview any subset with `--dry-run`. The six R2 conditions below also have the shorthand `--paper`. With no condition flags, both runners select all ten combinations.
+Use `--commit-message yes` or `no` and one or more values for `--token-budget`. Omit either option to include all its values. Repeat the pair to give each message setting different budgets. `--dry-run` lists the selected files without calling the API or loading a model.
 
 ```bash
-python -m RQ.GPT.infer --with-message 12288 8192 4096 2048 1024 --without-message 12288 --dry-run
-python -m RQ.SLM.unsloth.infer --base --without-message 12288 --dry-run
+python -m RQ.GPT.infer --commit-message yes --token-budget 4096 8192 --dry-run
+python -m RQ.SLM.unsloth.infer --base --commit-message no --token-budget 12288 --dry-run
 ```
 
 The following Bash loop **uses API credits and GPU time**. Set `OPENAI_API_KEY` and point `ADAPTER_DIR` at the downloaded adapter. Use the GPU environment in the runbook. The loop writes to a fresh directory and evaluates the unmerged adapter with Transformers and PEFT.
 
 ```bash
-conditions=(--with-message 12288 8192 4096 2048 1024 --without-message 12288)
+conditions=(
+  --commit-message no  --token-budget 12288
+  --commit-message yes --token-budget 12288 8192 4096 2048 1024
+)
 OUT=$(mktemp -d)
 export UNSLOTH_COMPILE_DISABLE=1
 for seed in 42 1000042 2000042; do
@@ -87,7 +90,7 @@ for seed in 42 1000042 2000042; do
 done
 ```
 
-Each run records its settings in `run_identity.json`. LoRA produced 12, 12 and 3 duplicate-label responses in seed order. We kept them in `failures.jsonl` and excluded them from scoring. To check a complete Qwen run on CPU, use `python -m RQ.SLM.unsloth.infer --verify results/Qwen3.6-27B/seed_42 --paper`. This strict check requires a scored row for every input.
+The six R2 conditions use `seed_<seed>/`. Other selections use a timestamp. Each run records its settings in `run_identity.json`. LoRA produced 12, 12 and 3 duplicate-label responses in seed order. We kept them in `failures.jsonl` and excluded them from scoring.
 
 ## Earlier versions
 

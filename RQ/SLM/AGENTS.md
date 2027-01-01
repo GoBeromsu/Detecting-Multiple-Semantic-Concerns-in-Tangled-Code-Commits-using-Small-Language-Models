@@ -16,7 +16,7 @@
 | `memory.py`, `_memory_worker.py`, `_memory_types.py` | Per-length memory qualification in a child process |
 | `adapter.py` | CPU-only, content-addressed adapter validation |
 | `generation.py`, `results.py`, `infer_options.py` | Constrained JSON generation, result schema and finalization, inference CLI options |
-| `train.py`, `infer.py` | Training CLI and BF16 PEFT inference and verification CLI |
+| `train.py`, `infer.py` | Training and BF16 PEFT inference CLIs |
 | `_types.py` | Shared Protocols, TypedDicts and aliases. Import these symbols from here, not from modules that re-export them |
 
 ### Invariants

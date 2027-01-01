@@ -143,7 +143,7 @@ The session `qwen27b` holds three windows:
 | Window | Contents |
 |--------|----------|
 | `run`  | shell in the repo — phase commands (§5, §6, §7, §7a, §8, §12) |
-| `run2` | second shell in the repo — `--verify-only`, `git status`, log tails |
+| `run2` | second shell in the repo — `git status` and log tails |
 | `mon`  | `nvtop` (top pane) over `htop` (bottom pane) |
 
 `tmux_session.sh` fails fast before creating anything if `tmux`, `nvtop`, or `htop` is missing
@@ -336,7 +336,7 @@ Keep the output outside the repository so the training manifest has a clean chec
 
 ```bash
 OUT=$(mktemp -d)
-python -m RQ.SLM.unsloth.infer --adapter "$ADAPTER_DIR" --with-message 12288 --limit 11 --output "$OUT"
+python -m RQ.SLM.unsloth.infer --adapter "$ADAPTER_DIR" --commit-message yes --token-budget 12288 --limit 11 --output "$OUT"
 python - "$OUT" <<'PYTHON'
 import csv
 import sys
@@ -577,7 +577,7 @@ python -m RQ.SLM.unsloth.infer --adapter "$ADAPTER_DIR" --output "$OUT"
 python -m RQ.SLM.unsloth.infer --base --output "$OUT"
 ```
 
-Each run writes one CSV per condition under `$OUT/<model>/<timestamp>/`. The adapter
+The six R2 conditions use `$OUT/<model>/seed_<seed>/`. Other selections use a timestamp. The adapter
 stays unmerged. The default data source is local. Set `--data-source hub` to use the
 pinned dataset revision. Use `--dry-run` to list the selected files without running the model.
 
@@ -586,13 +586,8 @@ Resume checks the model, adapter, config, renderer, ordered input SHAs and sweep
 in `run_identity.json`. It retries missing rows, including earlier rejections, and restores
 test order. Failure history stays in `failures.jsonl`. Do not retry the published R2 rejections.
 
-The CPU command below checks all ten files, their columns, source order, labels and latency,
-plus the presence of the identity and failure history. For a subset, supply the same condition
-flags as the original run. It requires 350 successful rows per file.
-
-```bash
-python -m RQ.SLM.unsloth.infer --verify "$RUN"
-```
+Full ten-condition and six-condition R2 runs automatically check the saved CSVs
+when all 350 rows per condition were scored. See the root README for the R2 command.
 
 Start a sweep only when the remaining window covers the estimate from §7a. On interruption
 record progress and resume at the next authorized session.
