@@ -2,17 +2,17 @@
   "by_model": {
     "GPT-4.1": {
       "p_value": "$<$ 0.001",
-      "effect_size": "0.527",
+      "effect_size": "0.533",
       "significant": true
     },
     "Qwen": {
       "p_value": "$<$ 0.001",
-      "effect_size": "0.548",
+      "effect_size": "0.539",
       "significant": true
     },
     "Qwen (FT)": {
       "p_value": "$<$ 0.001",
-      "effect_size": "0.592",
+      "effect_size": "0.586",
       "significant": true
     }
   },

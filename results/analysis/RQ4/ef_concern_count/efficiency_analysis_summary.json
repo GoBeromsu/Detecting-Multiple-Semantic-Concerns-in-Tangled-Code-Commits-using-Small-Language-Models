@@ -1,14 +1,14 @@
 {
   "analysis_info": {
-    "timestamp": "2026-12-16T10:37:01.523025+00:00",
+    "timestamp": "2027-01-01T05:32:15.327846+00:00",
     "analysis_type": "efficiency_concern_count_correlation",
     "input_files": [
       "results/Qwen3.6-27B-LoRA/avg_result/msg1/12288_zs.csv"
     ]
   },
   "correlation_analysis": {
-    "pearson_r": 0.6617,
-    "p_value": 1.6980394241393984e-132,
+    "pearson_r": 0.61,
+    "p_value": 1.264600257135597e-107,
     "significant": true
   },
   "outlier_analysis": {
@@ -17,11 +17,11 @@
     "values": []
   },
   "inference_time": {
-    "mean": 1.9872,
-    "std": 1.0498,
-    "min": 0.4928,
-    "max": 5.0801,
+    "mean": 2.0931,
+    "std": 1.2424,
+    "min": 0.5172,
+    "max": 5.3199,
     "unit": "seconds"
   },
-  "sample_size": 1044
+  "sample_size": 1046
 }

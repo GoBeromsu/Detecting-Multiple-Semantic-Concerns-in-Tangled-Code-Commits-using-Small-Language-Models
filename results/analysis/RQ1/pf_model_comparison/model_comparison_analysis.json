@@ -1,46 +1,46 @@
 {
   "analysis_metadata": {
-    "total_samples": 1044,
-    "analysis_timestamp": "2026-12-16T19:36:32.603219",
+    "total_samples": 1046,
+    "analysis_timestamp": "2027-01-01T14:32:06.727558",
     "description": "Conservative analysis of complete misses using pandas vectorized operations"
   },
   "complete_miss_statistics": {
-    "total_samples": 1044,
+    "total_samples": 1046,
     "LLM": {
-      "complete_misses": 39,
-      "percentage": 3.7356321839080464
+      "complete_misses": 35,
+      "percentage": 3.3460803059273423
     },
     "SLM": {
-      "complete_misses": 30,
-      "percentage": 2.8735632183908044
+      "complete_misses": 31,
+      "percentage": 2.9636711281070744
     },
     "FineTuned_SLM": {
       "complete_misses": 42,
-      "percentage": 4.022988505747127
+      "percentage": 4.015296367112811
     }
   },
   "miss_pattern_distribution": {
     "0_models_missed": {
-      "count": 983,
-      "percentage": 94.15708812260536
+      "count": 985,
+      "percentage": 94.16826003824092
     },
     "1_models_missed": {
-      "count": 23,
-      "percentage": 2.203065134099617
+      "count": 26,
+      "percentage": 2.48565965583174
     },
     "2_models_missed": {
-      "count": 26,
-      "percentage": 2.490421455938697
+      "count": 23,
+      "percentage": 2.198852772466539
     },
     "3_models_missed": {
       "count": 12,
-      "percentage": 1.1494252873563218
+      "percentage": 1.147227533460803
     }
   },
   "common_failures": {
     "all_models_missed": {
       "count": 12,
-      "percentage": 1.1494252873563218,
+      "percentage": 1.147227533460803,
       "examples": [
         {
           "actual_types": "['fix']",
@@ -121,7 +121,7 @@
     "llm_unique_failures": {
       "description": "LLM missed but both SLMs got it right",
       "count": 1,
-      "percentage": 0.09578544061302681,
+      "percentage": 0.09560229445506692,
       "examples": [
         {
           "actual_types": "['test']",
@@ -133,62 +133,69 @@
     },
     "llm_unique_successes": {
       "description": "Both SLMs missed but LLM got it right",
-      "count": 0,
-      "percentage": 0.0,
-      "examples": []
+      "count": 1,
+      "percentage": 0.09560229445506692,
+      "examples": [
+        {
+          "actual_types": "['refactor']",
+          "LLM_prediction": "['feat', 'refactor', 'build']",
+          "SLM_prediction": "['fix']",
+          "FineTuned_SLM_prediction": "['feat']"
+        }
+      ]
     }
   },
   "difficulty_rankings": {
     "LLM": [
       {
         "label_combination": [
-          "refactor"
-        ],
-        "miss_count": 11,
-        "percentage_of_model_misses": 28.205128205128204
-      },
-      {
-        "label_combination": [
           "fix"
         ],
         "miss_count": 9,
-        "percentage_of_model_misses": 23.076923076923077
+        "percentage_of_model_misses": 25.71428571428571
+      },
+      {
+        "label_combination": [
+          "refactor"
+        ],
+        "miss_count": 6,
+        "percentage_of_model_misses": 17.142857142857142
       },
       {
         "label_combination": [
           "build"
         ],
         "miss_count": 6,
-        "percentage_of_model_misses": 15.384615384615385
+        "percentage_of_model_misses": 17.142857142857142
       },
       {
         "label_combination": [
           "test"
         ],
         "miss_count": 4,
-        "percentage_of_model_misses": 10.256410256410255
-      },
-      {
-        "label_combination": [
-          "ci"
-        ],
-        "miss_count": 3,
-        "percentage_of_model_misses": 7.6923076923076925
-      },
-      {
-        "label_combination": [
-          "docs"
-        ],
-        "miss_count": 3,
-        "percentage_of_model_misses": 7.6923076923076925
+        "percentage_of_model_misses": 11.428571428571429
       },
       {
         "label_combination": [
           "ci",
           "fix"
         ],
+        "miss_count": 4,
+        "percentage_of_model_misses": 11.428571428571429
+      },
+      {
+        "label_combination": [
+          "ci"
+        ],
         "miss_count": 3,
-        "percentage_of_model_misses": 7.6923076923076925
+        "percentage_of_model_misses": 8.571428571428571
+      },
+      {
+        "label_combination": [
+          "docs"
+        ],
+        "miss_count": 3,
+        "percentage_of_model_misses": 8.571428571428571
       }
     ],
     "SLM": [
@@ -196,36 +203,36 @@
         "label_combination": [
           "refactor"
         ],
-        "miss_count": 12,
-        "percentage_of_model_misses": 40.0
+        "miss_count": 13,
+        "percentage_of_model_misses": 41.935483870967744
       },
       {
         "label_combination": [
           "fix"
         ],
         "miss_count": 9,
-        "percentage_of_model_misses": 30.0
+        "percentage_of_model_misses": 29.03225806451613
       },
       {
         "label_combination": [
           "ci"
         ],
         "miss_count": 3,
-        "percentage_of_model_misses": 10.0
+        "percentage_of_model_misses": 9.67741935483871
       },
       {
         "label_combination": [
           "docs"
         ],
         "miss_count": 3,
-        "percentage_of_model_misses": 10.0
+        "percentage_of_model_misses": 9.67741935483871
       },
       {
         "label_combination": [
           "build"
         ],
         "miss_count": 3,
-        "percentage_of_model_misses": 10.0
+        "percentage_of_model_misses": 9.67741935483871
       }
     ],
     "FineTuned_SLM": [
@@ -233,8 +240,8 @@
         "label_combination": [
           "ci"
         ],
-        "miss_count": 9,
-        "percentage_of_model_misses": 21.428571428571427
+        "miss_count": 10,
+        "percentage_of_model_misses": 23.809523809523807
       },
       {
         "label_combination": [
@@ -285,8 +292,8 @@
           "docs",
           "refactor"
         ],
-        "miss_count": 3,
-        "percentage_of_model_misses": 7.142857142857142
+        "miss_count": 2,
+        "percentage_of_model_misses": 4.761904761904762
       }
     ]
   }
