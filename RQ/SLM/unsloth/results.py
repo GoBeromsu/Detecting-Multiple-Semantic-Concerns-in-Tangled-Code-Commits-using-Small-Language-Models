@@ -213,7 +213,7 @@ def parse_label_column(raw_text: str) -> tuple[str, ...]:
     every run regardless of data quality.
     """
     try:
-        decoded = json.loads(raw_text)
+        decoded = JSON_DECODER.decode(raw_text)
     except json.JSONDecodeError as error:
         raise ModelOutputError("invalid JSON array") from error
     return _validate_labels(decoded)

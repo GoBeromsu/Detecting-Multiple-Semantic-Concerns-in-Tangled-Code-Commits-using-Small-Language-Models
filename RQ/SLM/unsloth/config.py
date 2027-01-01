@@ -248,7 +248,7 @@ class _Section:
         # to host RAM), so its type carries meaning that text() would erase: "true" is a truthy
         # string, so a mistyped value would still enable checkpointing and look like it worked.
         raw = _value(self.values, key, self._field(key))
-        if isinstance(raw, bool) or raw == "unsloth":
+        if isinstance(raw, bool) or (isinstance(raw, str) and raw == "unsloth"):
             return raw
         _fail('must be true, false, or "unsloth"', self._field(key))
 
